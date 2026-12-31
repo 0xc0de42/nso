@@ -2,7 +2,7 @@
 name = "nso-client"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["nso-contracts", "nso-protocol", "httpx>=0.28", "typer>=0.15"]
+dependencies = ["nso-contracts", "nso-protocol", "httpx>=0.28", "typer>=0.15", "prompt-toolkit>=3.0"]
 
 [project.scripts]
 nso-client = "nso_client.cli:app"
