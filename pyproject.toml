@@ -28,11 +28,19 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["nso_client", "nso_server", "nso_contracts", "nso_protocol"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
+plugins = ["pydantic.mypy"]
 files = ["apps", "packages", "scripts", "tests"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
 
 [tool.pytest.ini_options]
 testpaths = ["apps/client/tests", "apps/server/tests", "packages/contracts/tests", "packages/protocol/tests", "tests/e2e"]
-addopts = "-ra --strict-config --strict-markers"
+addopts = "-ra --import-mode=importlib --strict-config --strict-markers"
