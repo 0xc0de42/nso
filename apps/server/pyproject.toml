@@ -1,0 +1,15 @@
+[project]
+name = "nso-server"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["nso-contracts", "fastapi>=0.115", "uvicorn>=0.34"]
+
+[project.scripts]
+nso-server = "nso_server.main:main"
+
+[tool.uv.sources]
+nso-contracts = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
