@@ -1,9 +1,15 @@
-"""Select the client profile from the process environment or a local file."""
+"""Resolve the client profile from a CLI choice, the environment or a local file."""
 
+from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Profile(StrEnum):
+    DEV = "dev"
+    PROD = "prod"
 
 
 class Environment(BaseSettings):
@@ -14,9 +20,12 @@ class Environment(BaseSettings):
         extra="forbid",
     )
 
-    env: Literal["dev", "prod"]
+    env: Profile = Profile.PROD
 
 
-def load_environment() -> Environment:
+def load_environment(profile: Optional[Profile] = None) -> Environment:
     directory = Path("apps/client")
-    return Environment(_env_file=directory / ".env" if directory.is_dir() else Path(".env"))
+    path = directory / ".env" if directory.is_dir() else Path(".env")
+    if profile is not None:
+        return Environment(env=profile, _env_file=path)
+    return Environment(_env_file=path)

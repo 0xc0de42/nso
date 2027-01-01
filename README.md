@@ -5,93 +5,73 @@ client-side session establishment and ratcheting. **Not production cryptography.
 
 ## Status
 
-The relay provides a health check. The client supports `version`, `-h` and
-`--help`. Client help works without configuration.
+The relay provides a health check. The client supports `--env`, `--version` and `--help` (`-h`).
+Help and version flags work without a local configuration file.
 
 ## Quick start
 
-Install Python 3.12 and uv. Run the relevant commands from the repository
-root on each machine. Each application needs only its own configuration.
-
-### Relay machine
+Install Python 3.12 and uv. Run the relay from the repository root.
 
 ```sh
 uv run --locked --package nso-server nso-server
 ```
 
-Check the relay from a second terminal on that
-machine using `curl http://127.0.0.1:8000/health`.
-
-### Client machine
+In another terminal, check the relay and client.
 
 ```sh
-cp -i apps/client/.env.example apps/client/.env
-uv run --locked --package nso-client nso-client version
+curl http://127.0.0.1:8000/health
+uv run --locked --package nso-client nso-client --version
+uv run --locked --package nso-client nso-client --env dev version
 ```
 
-The `version` command validates the client configuration without connecting
-to the relay. For a remote relay, use a tunnel to its loopback address.
+The existing client `version` command validates the selected configuration
+without contacting the relay. The `--version` flag prints the installed
+package version directly.
 
-## Profiles and overrides
+## Profiles
 
-Select the client profile in the process environment or the following file.
+Choose `dev` or `prod` with `--env`. The flag takes precedence over the process
+environment, which takes precedence over the client’s local `.env` file.
+An empty or invalid selector stops startup.
 
-| File | Example contents | Profile files |
-| --- | --- | --- |
-| `apps/client/.env` | `NSO_CLIENT_ENV=dev` | [dev](apps/client/dev.toml) · [prod](apps/client/prod.toml) |
+| Application | Local file | Example | If omitted |
+| --- | --- | --- | --- |
+| [Client](apps/client/src/nso_client/startup/config.py) | `apps/client/.env` | `NSO_CLIENT_ENV=dev` | `prod` |
 
-From an application directory or standalone installation, put the selector in
-`.env` in the working directory. The process environment takes precedence over
-the file. The selector must be `dev` or `prod`. There is no implicit profile.
-
-The client keeps its TOML files beside its own `pyproject.toml`. Installed wheels
-include a copy of both profiles. The `src/nso_client/startup/` package handles
-configuration for the client entry point.
-
-The application reads the selected TOML file, applies explicit CLI options,
-then validates the combined settings. Put client options before the command.
-For example, override the client URL for one command.
-
-```sh
-NSO_CLIENT_ENV=dev uv run --locked --package nso-client nso-client --server-url http://127.0.0.1:8100 version
-```
-
-Both profiles use loopback for local testing. The client profile specifies the
-relay URL, timeout in seconds, pre-key batch size and `encryption_mode`.
-Each client profile also specifies a log level.
+From an application directory or standalone installation, place the selector in
+`.env` in the working directory. The client stores nonsecret settings in its
+root `dev.toml` and `prod.toml`. Its `startup/config.py` selects and validates
+the complete profile. Installed wheels include both files. Both profiles use
+loopback on port 8000. No individual setting can be overridden through CLI flags
+or `.env`. Deployment secrets belong in the gitignored `.env` when needed.
+Missing or malformed profiles stop startup without falling back to another file.
 
 | Profile | Logging | Client encryption mode |
 | --- | --- | --- |
 | `dev` | `DEBUG` | `PLAIN` reserved for synthetic test fixtures |
 | `prod` | `INFO` | `ENCRYPTED` required |
 
+The client currently needs a deployment credential. Keep private keys, messages
+and session secrets out of configuration files and logs.
+
 The [MessageProtection interface](packages/protocol/src/nso_protocol/protection.py)
 defines how a client session will seal and open messages. Neither mode implements
-message exchange yet. The CLI cannot override the encryption mode. Selecting
-`prod` does not make this prototype production-ready. Keep private keys,
-messages and session secrets out of configuration files.
+message exchange yet. Selecting `prod` does not make this prototype production-ready.
 
 ## Command-line help
 
 ```console
-$ nso-client -h
+$ nso-client --help
  Usage: nso-client [OPTIONS] COMMAND [ARGS]...
 
 ╭─ Options ────────────────────────────────────────────────────────────────────────────╮
-│ --server-url                  <str>    Relay HTTP or HTTPS URL.                      │
-│ --timeout-seconds             <float>  Request timeout in seconds.                   │
-│ --log-level                   <str>    Client logging level.                         │
-│ --prekey-batch-size           <int>    Number of one-time pre-keys per batch.        │
-│ --install-completion          <bool>   Install completion for the current shell.     │
-│ --show-completion             <bool>   Show completion for the current shell, to     │
-│                                        copy it or customize the installation.        │
-│ --help                -h      <bool>   Show this message and exit.                   │
+│ --env              <dev|prod>  Select a profile. Uses NSO_CLIENT_ENV, then prod.     │
+│ --version          <bool>      Show the client version.                              │
+│ --help     -h      <bool>      Show this message and exit.                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────╮
 │ version  Show the client version.                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
-
- Select a profile with NSO_CLIENT_ENV=dev or prod.
 ```
 
 ## Development

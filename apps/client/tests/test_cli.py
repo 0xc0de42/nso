@@ -31,10 +31,11 @@ def test_workspace_client_only(tmp_path: Path) -> None:
     assert result.returncode == 0
     assert result.stdout.strip() == "0.1.0"
     (directory / ".env").rename(tmp_path / ".env")
-    assert run_client(tmp_path, "version").returncode != 0
+    (tmp_path / ".env").write_text("NSO_CLIENT_ENV=invalid")
+    assert run_client(tmp_path, "version").returncode == 0
 
 
-@pytest.mark.parametrize("data", [b"", b"NSO_CLIENT_ENV=../prod", b"\xff"])
+@pytest.mark.parametrize("data", [b"NSO_CLIENT_ENV=", b"NSO_CLIENT_ENV=../prod", b"\xff"])
 def test_bad_selector(tmp_path: Path, data: bytes) -> None:
     (tmp_path / ".env").write_bytes(data)
     result = run_client(tmp_path, "version")
@@ -43,16 +44,50 @@ def test_bad_selector(tmp_path: Path, data: bytes) -> None:
     assert "0.1.0" not in result.stdout
 
 
-def test_invalid_overrides_reported_together(tmp_path: Path) -> None:
-    (tmp_path / ".env").write_text("NSO_CLIENT_ENV=prod")
-    result = run_client(tmp_path, "--timeout-seconds", "0", "--log-level", "bad-level", "version")
-    assert result.returncode != 0
-    assert "timeout_seconds" in result.stderr and "log_level" in result.stderr
-    assert "bad-level" not in result.stderr
-
-
-def test_cli_cannot_override_encryption_mode(tmp_path: Path) -> None:
-    (tmp_path / ".env").write_text("NSO_CLIENT_ENV=prod")
-    result = run_client(tmp_path, "--encryption-mode", "PLAIN", "version")
+@pytest.mark.parametrize(
+    "flag",
+    [
+        "--server-url",
+        "--timeout-seconds",
+        "--prekey-batch-size",
+        "--log-level",
+        "--encryption-mode",
+        "--profile",
+    ],
+)
+def test_no_setting_overrides(tmp_path: Path, flag: str) -> None:
+    result = run_client(tmp_path, flag, "dev", "version")
     assert result.returncode != 0
     assert "0.1.0" not in result.stdout
+
+
+def test_help_lists_only_environment_and_help(tmp_path: Path) -> None:
+    result = run_client(tmp_path, "--help")
+    assert "--env" in result.stdout
+    assert "--help" in result.stdout
+    for flag in ("--install-completion", "--show-completion", "--profile", "--server-url"):
+        assert flag not in result.stdout
+
+
+@pytest.mark.parametrize("profile", ["dev", "prod"])
+def test_profile_flag_overrides_file(tmp_path: Path, profile: str) -> None:
+    (tmp_path / ".env").write_text("NSO_CLIENT_ENV=invalid")
+    result = run_client(tmp_path, "--env", profile, "version")
+    assert result.returncode == 0
+    assert result.stdout.strip() == "0.1.0"
+
+
+def test_invalid_flag_never_falls_back(tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("NSO_CLIENT_ENV=prod")
+    result = run_client(tmp_path, "--env", "staging", "version")
+    assert result.returncode != 0
+    assert "0.1.0" not in result.stdout
+
+
+def test_version_flag_without_configuration(tmp_path: Path) -> None:
+    from importlib.metadata import version
+
+    (tmp_path / ".env").write_text("NSO_CLIENT_ENV=invalid")
+    result = run_client(tmp_path, "--version")
+    assert result.returncode == 0
+    assert result.stdout.strip() == version("nso-client")

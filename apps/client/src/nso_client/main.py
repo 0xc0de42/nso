@@ -8,15 +8,15 @@ from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
 from nso_client.startup.cli import app
-from nso_client.startup.config import load_config
+from nso_client.startup.config import VERSION, load_config
 
 
 @app.command()
 def version(ctx: typer.Context) -> None:
     """Show the client version."""
-    settings = load_config(**ctx.obj)
+    settings = load_config(profile=ctx.obj)
     logging.basicConfig(level=settings.log_level)
-    typer.echo("0.1.0")
+    typer.echo(VERSION)
 
 
 def main() -> None:

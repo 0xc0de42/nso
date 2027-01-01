@@ -20,13 +20,17 @@ Use the same separation of responsibilities for the client and server.
 - `main.py` calls `config.load_config()`, handles the outcome, configures logging
   and starts the application. If startup fails, report all available errors
   together without exposing input values and exit with a nonzero status.
-- `config.py` parses command-line arguments and calls `env.py` to load settings.
-  Return a typed configuration or errors through `Result`. Handle `-h` and
-  `--help` before reading settings so help works without configuration.
-- `env.py` loads and validates only the application's own environment variables
-  and local `.env` file. Process variables take precedence. Require every setting
-  without fallback values in code. Return immutable settings or collect all
-  missing and invalid fields with their names and reasons.
+- Keep nonsecret settings in each application's root `dev.toml` and `prod.toml`.
+  `startup/config.py` selects the profile and validates immutable settings.
+  Read the installed package version there. Print only explicitly approved
+  public fields at server startup. Keep deployment secrets in the application's
+  gitignored `.env` and use secret types when a credential is introduced.
+- Expose `--env`, `--version` and `--help` (`-h`). Help and version flags must
+  work without loading the environment. Keep per-setting overrides out of the CLI.
+- `env.py` resolves the selector from `--env`, then the application's process
+  variable, then its own `.env` file. Only the client selector defaults to
+  `prod` when omitted. Reject empty or invalid selectors. Add deployment secret
+  fields to `env.py` only when needed and never include their values in output.
 
 ## Error handling
 
