@@ -139,6 +139,8 @@ uv run --all-packages pytest
 - `packages/protocol`: client-side cryptographic state and protocol logic.
 - `packages/contracts`: shared public wire representations only.
 - `packages/logging`: shared logger setup, JSON formatting and client message-log policy.
+- [`packages/http`](packages/http/README.md): typed synchronous HTTP transport,
+  explicit errors, timeout and response-size policy, and JSON decoding.
 - `tests/e2e`: cross-component tests.
 
 ## References
