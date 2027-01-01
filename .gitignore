@@ -24,7 +24,8 @@ build/
 *.pfx
 
 # Private project files and local archives
-IMPLEMENTATION_PLAN.md
+# Match implementation plans at any depth, regardless of case or separator.
+*[Ii][Mm][Pp][Ll][Ee][Mm][Ee][Nn][Tt][Aa][Tt][Ii][Oo][Nn]*[Pp][Ll][Aa][Nn]*
 take-home*.pdf
 *.zip
 
