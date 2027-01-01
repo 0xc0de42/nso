@@ -16,15 +16,22 @@ from nso_client.startup.env import Profile, load_environment
 VERSION: Final = version("nso-client")
 
 
-class ClientSettings(BaseModel):
+class ProfileSettings(BaseModel):
+    """Nonsecret settings supplied exclusively by a TOML profile."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    environment: Profile
     server_url: AnyHttpUrl
     timeout_seconds: float = Field(gt=0, allow_inf_nan=False)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
-    prekey_batch_size: int = Field(gt=0)
     encryption_mode: EncryptionMode
+
+
+class ClientSettings(ProfileSettings):
+    """Complete immutable configuration after merging validated sources."""
+
+    environment: Profile
+    prekey_batch_size: int = Field(gt=0)
 
     @model_validator(mode="after")
     def require_encryption(self) -> Self:
@@ -39,10 +46,18 @@ PROFILE_FILES: Final = {Profile.DEV: "dev.toml", Profile.PROD: "prod.toml"}
 
 
 def load_config(profile: Optional[Profile] = None) -> ClientSettings:
-    selected = load_environment(profile).env
+    environment = load_environment(profile)
+    selected = environment.env
     with (PROFILE_DIR / PROFILE_FILES[selected]).open("rb") as stream:
         values = tomllib.load(stream)
-    return ClientSettings.model_validate({**values, "environment": selected})
+    settings = ProfileSettings.model_validate(values)
+    return ClientSettings.model_validate(
+        {
+            **settings.model_dump(),
+            "environment": selected,
+            "prekey_batch_size": environment.prekey_batch_size,
+        }
+    )
 
 
 @dataclass(frozen=True, slots=True)

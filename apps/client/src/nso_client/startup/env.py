@@ -1,9 +1,10 @@
-"""Resolve the client profile from a CLI choice, the environment or a local file."""
+"""Resolve the client profile and required environment settings."""
 
 from enum import StrEnum
 from pathlib import Path
 from typing import Optional
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +22,7 @@ class Environment(BaseSettings):
     )
 
     env: Profile = Profile.PROD
+    prekey_batch_size: int = Field(gt=0)
 
 
 def load_environment(profile: Optional[Profile] = None) -> Environment:

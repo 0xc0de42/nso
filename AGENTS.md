@@ -58,7 +58,9 @@ Use the same separation of responsibilities for the client and server.
 - `main.py` calls `config.load_runtime_config()`, handles the outcome
   and starts the application. If startup fails, report all available errors
   together without exposing input values and exit with a nonzero status.
-- Keep nonsecret settings in each application's root `dev.toml` and `prod.toml`.
+- Keep nonsecret settings in each application's root `dev.toml` and `prod.toml`,
+  except the client pre-key batch size, which is required from
+  `NSO_CLIENT_PREKEY_BATCH_SIZE` in the process environment or client `.env`.
   `startup/config.py` selects the profile and validates immutable settings.
   Read the installed package version there. Print only explicitly approved
   public fields at server startup. Keep deployment secrets in the application's
@@ -67,7 +69,9 @@ Use the same separation of responsibilities for the client and server.
   work without loading the environment. Keep per-setting overrides out of the CLI.
 - `env.py` resolves the selector from `--env`, then the application's process
   variable, then its own `.env` file. Only the client selector defaults to
-  `prod` when omitted. Reject empty or invalid selectors. Add deployment secret
+  `prod` when omitted. Reject empty or invalid selectors. Require a positive
+  integer pre-key batch size with no code default. The process environment
+  takes precedence over `.env`; the example file sets it to `1000`. Add deployment secret
   fields to `env.py` only when needed and never include their values in output.
 
 ## Shared resources and logging
