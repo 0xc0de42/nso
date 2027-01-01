@@ -54,8 +54,8 @@ Missing or malformed profiles stop startup without falling back to another file.
 The client currently needs a deployment credential. Keep private keys, messages
 and session secrets out of configuration files and logs.
 
-The [MessageProtection interface](packages/protocol/src/nso_protocol/protection.py)
-defines how a client session will seal and open messages. Neither mode implements
+The [MessageEncryption interface](packages/protocol/src/nso_protocol/encryption.py)
+defines how a client session will encrypt and decrypt messages. Neither mode implements
 message exchange yet. Selecting `prod` does not make this prototype production-ready.
 
 ## Command-line help

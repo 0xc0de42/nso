@@ -5,7 +5,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Final, Literal, Optional, Self
 
-from nso_protocol.protection import EncryptionMode
+from nso_protocol.encryption import EncryptionMode
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
 
 from nso_client.startup.env import Profile, load_environment

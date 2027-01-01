@@ -13,6 +13,44 @@
 - Run Ruff lint/format, mypy strict, and pytest before submitting changes.
 - Document deviations and assumptions; never claim production security.
 
+## Boundaries, atomic operations and test isolation
+
+- Validate at boundaries. Convert incoming JSON, TOML and environment values
+  into validated types before passing them to domain operations.
+- Make compound operations atomic. Claiming a one-time pre-key and draining a
+  mailbox must each complete as one operation, including under concurrent calls.
+- Keep tests isolated. Supply each test's environment, state and fixtures
+  explicitly. Do not depend on developer-local `.env` files or shared mutable
+  state, and restore any process-level changes after the test.
+
+## Immutable values and invariants
+
+- Use `slots=True` for dataclasses wherever compatible, including mutable
+  dataclasses. Document exceptions when dynamic attributes, inheritance or
+  framework integration require an instance dictionary.
+- Prefer `@dataclass(frozen=True, slots=True)` for domain values and snapshots
+  whose identity and contents should remain stable after construction.
+  Candidates include validated configuration selections, identifiers, structured
+  errors and session state snapshots.
+- Establish invariants at construction. Validate individual fields and
+  relationships between fields, including the requirement that the production
+  client uses encrypted mode. Freezing a value does not validate its contents.
+- Keep Pydantic models with `frozen=True` where parsing, validation or wire
+  serialization is already needed. Do not duplicate an existing validated model
+  with a dataclass solely to change its representation.
+- Frozen containers are shallow. Prefer immutable fields such as tuples,
+  frozensets, bytes and other immutable values. Copy or normalize mutable inputs
+  so callers cannot change validated data through an alias.
+- Create and validate a new value for a state transition. Commit the replacement
+  only after the operation succeeds. A failed operation must leave the prior
+  state intact.
+- Keep mutable stores, queues and framework objects under explicit ownership.
+  Freezing a wrapper does not make its contents immutable or thread-safe.
+- Exclude secret fields from generated representations with `repr=False` or
+  the equivalent model option. Keep secrets out of serialization and diagnostics.
+- Test invalid construction, cross-field constraints, mutation through nested
+  values and failure paths where they affect the invariant being protected.
+
 ## Application startup
 
 Use the same separation of responsibilities for the client and server.

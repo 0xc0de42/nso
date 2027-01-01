@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from nso_client.startup import config
 from nso_client.startup.env import Profile
-from nso_protocol.protection import EncryptionMode
+from nso_protocol.encryption import EncryptionMode
 from pydantic import ValidationError
 
 

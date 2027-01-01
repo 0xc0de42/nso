@@ -1,4 +1,4 @@
-"""Client-side message protection for one peer session."""
+"""Client-side message encryption for one peer session."""
 
 from enum import StrEnum
 from typing import Protocol
@@ -11,19 +11,19 @@ class EncryptionMode(StrEnum):
     ENCRYPTED = "ENCRYPTED"
 
 
-class ProtectionError(StrEnum):
+class EncryptionError(StrEnum):
     UNAVAILABLE = "unavailable"
     INVALID_STATE = "invalid_state"
     AUTHENTICATION_FAILED = "authentication_failed"
 
 
-class MessageProtection(Protocol):
+class MessageEncryption(Protocol):
     """Bind messages to public context. Advance session state only on success."""
 
-    def seal(self, plaintext: bytes, *, context: bytes) -> Result[bytes, ProtectionError]:
-        """Protect a message for the peer."""
+    def encrypt(self, plaintext: bytes, *, context: bytes) -> Result[bytes, EncryptionError]:
+        """Encrypt a message for the peer."""
         ...
 
-    def open(self, ciphertext: bytes, *, context: bytes) -> Result[bytes, ProtectionError]:
+    def decrypt(self, ciphertext: bytes, *, context: bytes) -> Result[bytes, EncryptionError]:
         """Return plaintext only after verifying the message and its context."""
         ...
