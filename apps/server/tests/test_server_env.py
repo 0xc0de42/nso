@@ -1,3 +1,4 @@
+import json
 import logging
 from collections.abc import Iterator
 from pathlib import Path
@@ -96,8 +97,7 @@ def test_only_public_settings_printed(
         main(["--env", profile])
     output = capsys.readouterr()
     assert output.out == ""
-    assert output.err.strip() == (
-        "nso.server INFO "
+    assert json.loads(output.err)["message"] == (
         f"nso-server {VERSION} | env={profile} host=127.0.0.1 port=8000 log_level={level}"
     )
     assert "private-marker" not in output.err

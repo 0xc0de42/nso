@@ -47,7 +47,7 @@ jobs:
       - run: uv run --locked --all-packages mypy
 
   protocol:
-    name: Protocol and wire contracts
+    name: Shared packages
     needs: select
     if: needs.select.outputs.protocol == 'true'
     runs-on: ubuntu-24.04
@@ -59,7 +59,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --all-packages --locked
-      - run: uv run --locked --all-packages pytest packages/protocol/tests packages/contracts/tests
+      - run: uv run --locked --all-packages pytest packages/protocol/tests packages/contracts/tests packages/logging/tests
 
   client:
     name: Client

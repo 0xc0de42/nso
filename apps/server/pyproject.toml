@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "nso-contracts",
+    "nso-logging",
     "option>=2.1.0,<3",
     "typing-extensions>=4.10",
     "pydantic-settings>=2.11,<3",
@@ -16,6 +17,7 @@ dependencies = [
 nso-server = "nso_server.main:main"
 
 [tool.uv.sources]
+nso-logging = { workspace = true }
 nso-contracts = { workspace = true }
 
 [build-system]

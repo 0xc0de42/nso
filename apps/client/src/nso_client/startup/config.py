@@ -5,9 +5,9 @@ import tomllib
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
-from threading import Lock
 from typing import Final, Literal, Optional, Self
 
+from nso_logging import MessageLogger, configure_logger
 from nso_protocol.encryption import EncryptionMode
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
 
@@ -51,10 +51,10 @@ class RuntimeConfig:
 
     settings: ClientSettings
     logger: logging.Logger = field(repr=False, compare=False)
+    messages: MessageLogger = field(repr=False, compare=False)
 
 
 _LOGGER = logging.getLogger("nso.client")
-_LOGGER_LOCK = Lock()
 
 
 def load_runtime_config(profile: Optional[Profile] = None) -> RuntimeConfig:
@@ -64,11 +64,8 @@ def load_runtime_config(profile: Optional[Profile] = None) -> RuntimeConfig:
     apply the latest validated level to the same process-wide logger.
     """
     settings = load_config(profile)
-    with _LOGGER_LOCK:
-        if not _LOGGER.handlers:
-            handler = logging.StreamHandler()
-            handler.setFormatter(logging.Formatter("%(name)s %(levelname)s %(message)s"))
-            _LOGGER.addHandler(handler)
-        _LOGGER.setLevel(settings.log_level)
-        _LOGGER.propagate = False
-    return RuntimeConfig(settings=settings, logger=_LOGGER)
+    logger = configure_logger(_LOGGER, settings.log_level)
+    messages = MessageLogger(
+        logger=logger, include_content=settings.encryption_mode == EncryptionMode.PLAIN
+    )
+    return RuntimeConfig(settings=settings, logger=logger, messages=messages)

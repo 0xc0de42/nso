@@ -7,9 +7,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
-from threading import Lock
 from typing import Final, Literal, Optional
 
+from nso_logging import configure_logger
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from validators import hostname
 
@@ -70,7 +70,6 @@ class RuntimeConfig:
 
 
 _LOGGER = logging.getLogger("nso.server")
-_LOGGER_LOCK = Lock()
 
 
 def load_runtime_config(argv: Optional[Sequence[str]] = None) -> RuntimeConfig:
@@ -80,11 +79,5 @@ def load_runtime_config(argv: Optional[Sequence[str]] = None) -> RuntimeConfig:
     apply the latest validated level to the same process-wide logger.
     """
     settings = load_config(argv)
-    with _LOGGER_LOCK:
-        if not _LOGGER.handlers:
-            handler = logging.StreamHandler()
-            handler.setFormatter(logging.Formatter("%(name)s %(levelname)s %(message)s"))
-            _LOGGER.addHandler(handler)
-        _LOGGER.setLevel(settings.log_level)
-        _LOGGER.propagate = False
-    return RuntimeConfig(settings=settings, logger=_LOGGER)
+    logger = configure_logger(_LOGGER, settings.log_level)
+    return RuntimeConfig(settings=settings, logger=logger)

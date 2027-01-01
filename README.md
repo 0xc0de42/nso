@@ -22,7 +22,7 @@ The application logger writes the public settings of the selected profile to
 stderr at INFO level.
 
 ```text
-nso.server INFO nso-server 0.1.0 | env=dev host=127.0.0.1 port=8000 log_level=DEBUG
+{"timestamp":"2027-01-01T12:00:00+00:00","level":"INFO","logger":"nso.server","message":"nso-server 0.1.0 | env=dev host=127.0.0.1 port=8000 log_level=DEBUG"}
 ```
 
 In another terminal, check the relay and client.
@@ -41,7 +41,23 @@ package version directly.
 Each application uses one named logger per process, supplied by its runtime
 configuration alongside immutable settings. The selected TOML profile controls
 the log level. Repeated initialization reuses the logger and handler and applies
-the latest validated level. Help and version flags do not initialize logging.
+the latest validated level. Help and version flags do not initialize logging. The shared `nso-logging` package handles setup
+and emits single-line JSON to stderr with UTC timestamps, severity and app name.
+
+Client code uses `runtime.messages.sent(message_id, payload)` and
+`runtime.messages.received(message_id, payload)` for message events. In `PLAIN`
+mode these include full readable content plus lossless base64 for binary data.
+In `ENCRYPTED` mode they contain only direction, message ID and byte count,
+even at DEBUG level. Content is excluded before a log record is created.
+Use the active runtime's message logger after configuration changes. Both modes
+respect the profile's log level; message events are INFO events.
+
+The relay shares logging infrastructure but has no plaintext logging mode.
+Never pass keys, credentials, session secrets or message bodies to ordinary
+logger calls. Plain content logging is for synthetic debugging fixtures.
+Message exchange remains unimplemented; this API is ready for those call sites
+and does not itself send or receive messages. Structured output alone is not
+a guarantee of production security.
 
 ## Profiles
 
@@ -120,6 +136,7 @@ uv run --all-packages pytest
 - `apps/server`: public-key directory and ciphertext relay (no private keys).
 - `packages/protocol`: client-side cryptographic state and protocol logic.
 - `packages/contracts`: shared public wire representations only.
+- `packages/logging`: shared logger setup, JSON formatting and client message-log policy.
 - `tests/e2e`: cross-component tests.
 
 ## References

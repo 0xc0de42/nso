@@ -84,6 +84,13 @@ Use the same separation of responsibilities for the client and server.
   flags free of logging setup, leave root logging untouched, and log only
   explicitly approved public configuration fields.
 
+- Share logger setup and formatting through `nso-logging`. Log message events
+  through the active runtime's message logger. Only explicit client `PLAIN`
+  debugging may include complete synthetic message contents. `ENCRYPTED` mode
+  must exclude content before creating a log record, regardless of log level.
+  The relay remains metadata-only. Never log keys, credentials or session
+  secrets in either mode, and do not put payloads in ordinary logger calls.
+
 ## Error handling
 
 - Only `main.py` may use `try/except` in application code or decide to terminate
