@@ -178,6 +178,10 @@ uv run --all-packages pytest
 - Add one-time pre-key replenishment when needed. For the initial implementation,
   use the configured initial batch without automatic replenishment or adaptive
   batch sizing.
+- Add a PostgreSQL storage adapter so public key bundles and queued envelopes
+  survive restarts and multiple relay instances can share the same state.
+  Use transactions to keep one-time pre-key claims and mailbox drains atomic
+  across instances.
 
 ## References
 
