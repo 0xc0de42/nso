@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from rich.text import Text
 
 
 def run_client(directory: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -63,10 +64,11 @@ def test_no_setting_overrides(tmp_path: Path, flag: str) -> None:
 
 def test_help_lists_only_environment_and_help(tmp_path: Path) -> None:
     result = run_client(tmp_path, "--help")
-    assert "--env" in result.stdout
-    assert "--help" in result.stdout
+    output = Text.from_ansi(result.stdout).plain
+    assert "--env" in output
+    assert "--help" in output
     for flag in ("--install-completion", "--show-completion", "--profile", "--server-url"):
-        assert flag not in result.stdout
+        assert flag not in output
 
 
 @pytest.mark.parametrize("profile", ["dev", "prod"])
