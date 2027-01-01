@@ -2,7 +2,11 @@
 name = "nso-contracts"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["pydantic>=2"]
+dependencies = [
+    "option>=2.1.0,<3",
+    "pydantic>=2",
+    "typing-extensions>=4.10",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]

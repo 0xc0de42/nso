@@ -523,11 +523,17 @@ name = "nso-contracts"
 version = "0.1.0"
 source = { editable = "packages/contracts" }
 dependencies = [
+    { name = "option" },
     { name = "pydantic" },
+    { name = "typing-extensions" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pydantic", specifier = ">=2" }]
+requires-dist = [
+    { name = "option", specifier = ">=2.1.0,<3" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "typing-extensions", specifier = ">=4.10" },
+]
 
 [[package]]
 name = "nso-protocol"
@@ -535,10 +541,16 @@ version = "0.1.0"
 source = { editable = "packages/protocol" }
 dependencies = [
     { name = "cryptography" },
+    { name = "option" },
+    { name = "typing-extensions" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "cryptography", specifier = ">=44" }]
+requires-dist = [
+    { name = "cryptography", specifier = ">=44" },
+    { name = "option", specifier = ">=2.1.0,<3" },
+    { name = "typing-extensions", specifier = ">=4.10" },
+]
 
 [[package]]
 name = "nso-server"
@@ -567,6 +579,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ce/34/4c10355ecd42186c1b6585ec1bb8515e7ea2b62aa271664feb60f723e9e1/opentelemetry_api-1.46.2.tar.gz", hash = "sha256:8d740299afccbd592fce4e3b37cb48f5f4719ed1ace5415b6e5db9654725ad16", size = 86882, upload-time = "2026-12-17T10:11:16.518Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/df/7a/5fb1f2575720f2eede57a24fa0b30a44b12e38d3ca1ca1268a4df2b6475b/opentelemetry_api-1.46.2-py3-none-any.whl", hash = "sha256:fabde235081afc2c5a5203d5df75e15297720295c423a6258ac729b60d6ac15e", size = 66146, upload-time = "2026-12-17T10:10:55.957Z" },
+]
+
+[[package]]
+name = "option"
+version = "2.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/15/7a/3622379bd82f70a0b88779566c4847f167ae54103187922b69ad63d3c3b2/option-2.1.0.tar.gz", hash = "sha256:9fe95a231e54724d2382a5124b55cd84b82339edf1d4e88d6977cedffbfeadf1", size = 8042, upload-time = "2022-04-18T15:33:45.856Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b0/e7/a4ece49ebcb33fc43577538f85406598ec93d5675dfb30331ec586351656/option-2.1.0-py3-none-any.whl", hash = "sha256:21ccd9a437dbee0341700367efb68e82065fd7a7dba09f8c3263cf2dc1a2b0e0", size = 11931, upload-time = "2022-04-18T15:33:44.627Z" },
 ]
 
 [[package]]

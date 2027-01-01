@@ -40,8 +40,6 @@ uv run --all-packages pytest
 - `packages/contracts`: shared public wire representations only.
 - `tests/e2e`: cross-component tests.
 
-See [architecture](docs/architecture.md) and [threat model](docs/threat-model.md).
-
 ## References
 
 - [Signal X3DH specification](https://signal.org/docs/specifications/x3dh/)
