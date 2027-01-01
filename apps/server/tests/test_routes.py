@@ -64,3 +64,10 @@ def test_health_rejects_post() -> None:
 
 def test_missing_recipient_does_not_match_drain() -> None:
     assert app.test_client().post("/v1/messages/drain").status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/v1/bundles/bad%20id/claim", "/v1/messages/bad%20id/drain"])
+def test_invalid_path_id_is_a_safe_client_error(path: str) -> None:
+    response = app.test_client().post(path)
+    assert response.status_code == 400
+    assert response.get_json() == {"code": "invalid_request", "message": "Invalid request."}

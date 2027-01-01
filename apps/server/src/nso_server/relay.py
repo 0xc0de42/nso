@@ -1,6 +1,5 @@
 """Stateless relay stubs. The fixture bytes have no cryptographic meaning."""
 
-from base64 import b64encode
 from uuid import UUID
 
 from nso_contracts.responses import (
@@ -28,12 +27,10 @@ def claim_bundle(user_id: str) -> BundleResponse:
     return BundleResponse(
         user_id=user_id,
         device_id=_STUB_DEVICE_ID,
-        identity_key=b64encode(b"I" * 32),
-        signing_key=b64encode(b"S" * 32),
-        signed_pre_key=SignedPreKey(
-            key_id=1, public_key=b64encode(b"P" * 32), signature=b64encode(b"X" * 64)
-        ),
-        one_time_pre_key=PublicPreKey(key_id=2, public_key=b64encode(b"O" * 32)),
+        identity_key=b"I" * 32,
+        signing_key=b"S" * 32,
+        signed_pre_key=SignedPreKey(key_id=1, public_key=b"P" * 32, signature=b"X" * 64),
+        one_time_pre_key=PublicPreKey(key_id=2, public_key=b"O" * 32),
     )
 
 

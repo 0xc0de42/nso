@@ -30,8 +30,9 @@ def test_workspace_server_only() -> None:
         main([])
     run.assert_called_once_with(host="127.0.0.1", port=8000, debug=False, load_dotenv=False)
     (directory / ".env").rename(".env")
-    with patch.object(app, "run") as run, pytest.raises(SystemExit, match="NSO_SERVER_ENV"):
+    with patch.object(app, "run") as run, pytest.raises(SystemExit) as exit_info:
         main([])
+    assert "NSO_SERVER_ENV" in str(exit_info.value)
     run.assert_not_called()
 
 

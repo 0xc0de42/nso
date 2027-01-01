@@ -158,7 +158,8 @@ uv run --all-packages pytest
 - `apps/client`: CLI, session management and transport orchestration.
 - `apps/server`: public-key directory and ciphertext relay (no private keys).
 - `packages/protocol`: client-side cryptographic state and protocol logic.
-- `packages/contracts`: shared public wire representations only.
+- [`packages/contracts`](packages/contracts/README.md) defines the shared JSON
+  requests, responses and public errors.
 - `packages/logging`: shared logger setup, JSON formatting and client message-log policy.
 - [`packages/http`](packages/http/README.md): typed synchronous HTTP transport,
   explicit errors, timeout and response-size policy, and JSON decoding.
