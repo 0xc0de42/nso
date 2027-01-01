@@ -3,11 +3,24 @@
 from typing import Literal, Optional
 from uuid import UUID
 
-from pydantic import Base64Bytes, BaseModel, ConfigDict
+from nso_contracts.shared import (
+    MessageEnvelope,
+    PublicBundle,
+    PublicPreKey,
+    SignedPreKey,
+    WireModel,
+)
 
-
-class WireModel(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+__all__ = [
+    "BundleResponse",
+    "DeviceRegistered",
+    "DrainResponse",
+    "MessageEnvelope",
+    "MessageQueued",
+    "PublicPreKey",
+    "SignedPreKey",
+    "WireModel",
+]
 
 
 class DeviceRegistered(WireModel):
@@ -15,34 +28,14 @@ class DeviceRegistered(WireModel):
     device_id: UUID
 
 
-class PublicPreKey(WireModel):
-    key_id: int
-    public_key: Base64Bytes
-
-
-class SignedPreKey(PublicPreKey):
-    signature: Base64Bytes
-
-
-class BundleResponse(WireModel):
-    user_id: str
+class BundleResponse(PublicBundle):
     device_id: UUID
-    identity_key: Base64Bytes
-    signing_key: Base64Bytes
-    signed_pre_key: SignedPreKey
     one_time_pre_key: Optional[PublicPreKey]
 
 
 class MessageQueued(WireModel):
     status: Literal["queued"]
     message_id: UUID
-
-
-class MessageEnvelope(WireModel):
-    message_id: UUID
-    sender_id: str
-    recipient_id: str
-    ciphertext: Base64Bytes
 
 
 class DrainResponse(WireModel):

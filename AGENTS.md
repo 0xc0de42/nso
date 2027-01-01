@@ -5,7 +5,10 @@
 - Separate domain logic from I/O at meaningful boundaries; avoid speculative
   abstractions.
 - Use cryptographic primitive libraries, not prebuilt session or ratchet engines.
-- The relay must never receive private keys, plaintext, or session secrets.
+- The relay must never receive private keys or session secrets. Only local
+  integration runs with the explicit `dev` profile and `PLAIN` mode may send
+  synthetic plaintext to the relay. All other runs require encrypted content.
+  Relay logs remain metadata-only in every mode.
 - Do not log secrets; do not commit key material or private assignment documents.
 - Keep all implementation plans local, regardless of name, format or location.
   Never stage, commit, push or include them in submission archives.
