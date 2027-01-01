@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.scripts]
-nso-client = "nso_client.cli:app"
+nso-client = "nso_client.main:main"
 
 [tool.uv.sources]
 nso-contracts = { workspace = true }

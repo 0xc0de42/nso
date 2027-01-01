@@ -29,10 +29,43 @@ cp -i apps/client/.env.example apps/client/.env
 uv run --locked --package nso-client nso-client version
 ```
 
-The example URL points to the client machine itself. For separate machines,
-set `NSO_CLIENT_SERVER_URL` to the reachable relay URL. The current `version`
-command validates configuration without contacting the relay. Keep the
-development server on loopback and use a tunnel for remote testing.
+The `version` command validates the client configuration without connecting
+to the relay. For a remote relay, use a tunnel to its loopback address.
+
+## Profiles and overrides
+
+Select the client profile in the process environment or the following file.
+
+| File | Example contents | Packaged profiles |
+| --- | --- | --- |
+| `apps/client/.env` | `NSO_CLIENT_ENV=dev` | [client](apps/client/src/nso_client/profiles/) |
+
+From an application directory or standalone installation, put the selector in
+`.env` in the working directory. The process environment takes precedence over
+the file. The selector must be `dev` or `prod`. There is no implicit profile.
+
+The application reads the selected TOML file, applies explicit CLI options,
+then validates the combined settings. Put client options before the command.
+For example, override the client URL for one command.
+
+```sh
+NSO_CLIENT_ENV=dev uv run --locked --package nso-client nso-client --server-url http://127.0.0.1:8100 version
+```
+
+Both profiles use loopback for local testing. The client profile specifies the
+relay URL, timeout in seconds, pre-key batch size and message protection mode.
+Each client profile also specifies a log level.
+
+| Profile | Logging | Client message protection |
+| --- | --- | --- |
+| `dev` | `DEBUG` | `PLAIN` reserved for synthetic test fixtures |
+| `prod` | `INFO` | `ENCRYPTED` required |
+
+The [MessageProtection interface](packages/protocol/src/nso_protocol/protection.py)
+defines how a client session will seal and open messages. Neither mode implements
+message exchange yet. The CLI cannot override the protection mode. Selecting
+`prod` does not make this prototype production-ready. Keep private keys,
+messages and session secrets out of configuration files.
 
 ## Command-line help
 
@@ -43,30 +76,21 @@ $ nso-client -h
  NSO educational encrypted messaging client.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────────────╮
-│ --install-completion          <bool>  Install completion for the current shell.      │
-│ --show-completion             <bool>  Show completion for the current shell, to copy │
-│                                       it or customize the installation.              │
-│ --help                -h      <bool>  Show this message and exit.                    │
+│ --server-url                  <str>    Relay HTTP or HTTPS URL.                      │
+│ --timeout-seconds             <float>  Request timeout in seconds.                   │
+│ --log-level                   <str>    Client logging level.                         │
+│ --prekey-batch-size           <int>    Number of one-time pre-keys per batch.        │
+│ --install-completion          <bool>   Install completion for the current shell.     │
+│ --show-completion             <bool>   Show completion for the current shell, to     │
+│                                        copy it or customize the installation.        │
+│ --help                -h      <bool>   Show this message and exit.                   │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────╮
 │ version  Show the client version.                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
+
+ Select a profile with NSO_CLIENT_ENV=dev or prod.
 ```
-
-## Local configuration
-
-From the workspace root the client loads `apps/client/.env`. When running from
-the client directory or a standalone installation, place `.env` in the working
-directory. Process environment variables take precedence. All client settings
-are required for `nso-client version`.
-
-- Set `NSO_CLIENT_LOG_LEVEL` to `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`.
-- Set `NSO_CLIENT_SERVER_URL` to the relay HTTP or HTTPS URL,
-  `NSO_CLIENT_TIMEOUT_SECONDS` to a finite positive number and
-  `NSO_CLIENT_PREKEY_BATCH_SIZE` to a positive integer. These settings are
-  reserved for the planned transport and registration commands.
-
-Keep private keys, messages and session secrets out of configuration files.
 
 ## Development
 
