@@ -73,8 +73,6 @@ messages and session secrets out of configuration files.
 $ nso-client -h
  Usage: nso-client [OPTIONS] COMMAND [ARGS]...
 
- NSO educational encrypted messaging client.
-
 ╭─ Options ────────────────────────────────────────────────────────────────────────────╮
 │ --server-url                  <str>    Relay HTTP or HTTPS URL.                      │
 │ --timeout-seconds             <float>  Request timeout in seconds.                   │
