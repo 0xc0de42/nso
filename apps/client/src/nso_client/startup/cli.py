@@ -4,7 +4,7 @@ from typing import Annotated, Optional
 
 import typer
 
-from nso_client.config import ClientOptions
+from nso_client.startup.config import ClientOptions
 
 app = typer.Typer(
     epilog="Select a profile with NSO_CLIENT_ENV=dev or prod.",

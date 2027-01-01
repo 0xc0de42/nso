@@ -1,8 +1,8 @@
 from pathlib import Path
 
 import pytest
-from nso_client import config
-from nso_protocol.protection import ProtectionMode
+from nso_client.startup import config
+from nso_protocol.protection import EncryptionMode
 from pydantic import ValidationError
 
 
@@ -14,11 +14,11 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_client_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
     Path(".env").write_text("NSO_CLIENT_ENV=dev")
-    assert config.load_config().protection is ProtectionMode.PLAIN
+    assert config.load_config().encryption_mode is EncryptionMode.PLAIN
     monkeypatch.setenv("NSO_CLIENT_ENV", "prod")
     monkeypatch.setenv("NSO_CLIENT_TIMEOUT_SECONDS", "500")
     settings = config.load_config(timeout_seconds=3)
-    assert settings.protection is ProtectionMode.ENCRYPTED
+    assert settings.encryption_mode is EncryptionMode.ENCRYPTED
     assert settings.timeout_seconds == 3
     assert config.load_config().timeout_seconds == 10
 
@@ -53,5 +53,12 @@ def test_missing_profile_fields(
     monkeypatch.setenv("NSO_CLIENT_ENV", "dev")
     (tmp_path / "dev.toml").write_text(contents)
     monkeypatch.setattr(config, "PROFILES", tmp_path)
-    with pytest.raises(ValidationError, match="protection"):
+    with pytest.raises(ValidationError, match="encryption_mode"):
         config.load_config()
+
+
+@pytest.mark.parametrize("profile", ["dev", "prod"])
+def test_client_profiles_at_application_root(profile: str) -> None:
+    path = Path(__file__).resolve().parents[1] / f"{profile}.toml"
+    assert path.is_file()
+    assert (config.PROFILES / path.name).samefile(path)

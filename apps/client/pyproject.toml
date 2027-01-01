@@ -24,3 +24,7 @@ nso-protocol = { workspace = true }
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel.force-include]
+"dev.toml" = "nso_client/dev.toml"
+"prod.toml" = "nso_client/prod.toml"

@@ -36,13 +36,17 @@ to the relay. For a remote relay, use a tunnel to its loopback address.
 
 Select the client profile in the process environment or the following file.
 
-| File | Example contents | Packaged profiles |
+| File | Example contents | Profile files |
 | --- | --- | --- |
-| `apps/client/.env` | `NSO_CLIENT_ENV=dev` | [client](apps/client/src/nso_client/profiles/) |
+| `apps/client/.env` | `NSO_CLIENT_ENV=dev` | [dev](apps/client/dev.toml) · [prod](apps/client/prod.toml) |
 
 From an application directory or standalone installation, put the selector in
 `.env` in the working directory. The process environment takes precedence over
 the file. The selector must be `dev` or `prod`. There is no implicit profile.
+
+The client keeps its TOML files beside its own `pyproject.toml`. Installed wheels
+include a copy of both profiles. The `src/nso_client/startup/` package handles
+configuration for the client entry point.
 
 The application reads the selected TOML file, applies explicit CLI options,
 then validates the combined settings. Put client options before the command.
@@ -53,17 +57,17 @@ NSO_CLIENT_ENV=dev uv run --locked --package nso-client nso-client --server-url 
 ```
 
 Both profiles use loopback for local testing. The client profile specifies the
-relay URL, timeout in seconds, pre-key batch size and message protection mode.
+relay URL, timeout in seconds, pre-key batch size and `encryption_mode`.
 Each client profile also specifies a log level.
 
-| Profile | Logging | Client message protection |
+| Profile | Logging | Client encryption mode |
 | --- | --- | --- |
 | `dev` | `DEBUG` | `PLAIN` reserved for synthetic test fixtures |
 | `prod` | `INFO` | `ENCRYPTED` required |
 
 The [MessageProtection interface](packages/protocol/src/nso_protocol/protection.py)
 defines how a client session will seal and open messages. Neither mode implements
-message exchange yet. The CLI cannot override the protection mode. Selecting
+message exchange yet. The CLI cannot override the encryption mode. Selecting
 `prod` does not make this prototype production-ready. Keep private keys,
 messages and session secrets out of configuration files.
 

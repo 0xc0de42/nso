@@ -6,7 +6,7 @@ from typing import Protocol
 from option import Result
 
 
-class ProtectionMode(StrEnum):
+class EncryptionMode(StrEnum):
     PLAIN = "PLAIN"
     ENCRYPTED = "ENCRYPTED"
 

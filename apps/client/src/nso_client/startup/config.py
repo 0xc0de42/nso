@@ -4,12 +4,14 @@ import tomllib
 from pathlib import Path
 from typing import Literal, Optional, Self, TypedDict, Unpack
 
-from nso_protocol.protection import ProtectionMode
+from nso_protocol.protection import EncryptionMode
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
 
-from nso_client.env import load_environment
+from nso_client.startup.env import load_environment
 
-PROFILES = Path(__file__).with_name("profiles")
+# Source checkouts keep profiles beside pyproject.toml. Wheels bundle them in the package.
+_PACKAGE = Path(__file__).resolve().parents[1]
+PROFILES = _PACKAGE.parent.parent if _PACKAGE.parent.name == "src" else _PACKAGE
 
 
 class ClientOptions(TypedDict, total=False):
@@ -27,12 +29,12 @@ class ClientSettings(BaseModel):
     timeout_seconds: float = Field(gt=0, allow_inf_nan=False)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
     prekey_batch_size: int = Field(gt=0)
-    protection: ProtectionMode
+    encryption_mode: EncryptionMode
 
     @model_validator(mode="after")
     def require_encryption(self) -> Self:
-        if self.environment == "prod" and self.protection != ProtectionMode.ENCRYPTED:
-            raise ValueError("prod requires ENCRYPTED message protection")
+        if self.environment == "prod" and self.encryption_mode != EncryptionMode.ENCRYPTED:
+            raise ValueError("prod requires encryption_mode=ENCRYPTED")
         return self
 
 

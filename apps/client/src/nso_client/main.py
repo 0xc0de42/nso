@@ -7,8 +7,8 @@ import typer
 from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
-from nso_client.cli import app
-from nso_client.config import load_config
+from nso_client.startup.cli import app
+from nso_client.startup.config import load_config
 
 
 @app.command()

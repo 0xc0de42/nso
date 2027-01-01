@@ -51,8 +51,8 @@ def test_invalid_overrides_reported_together(tmp_path: Path) -> None:
     assert "bad-level" not in result.stderr
 
 
-def test_cli_cannot_override_protection(tmp_path: Path) -> None:
+def test_cli_cannot_override_encryption_mode(tmp_path: Path) -> None:
     (tmp_path / ".env").write_text("NSO_CLIENT_ENV=prod")
-    result = run_client(tmp_path, "--protection", "PLAIN", "version")
+    result = run_client(tmp_path, "--encryption-mode", "PLAIN", "version")
     assert result.returncode != 0
     assert "0.1.0" not in result.stdout
