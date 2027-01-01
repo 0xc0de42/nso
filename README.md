@@ -143,6 +143,17 @@ uv run --all-packages pytest
   explicit errors, timeout and response-size policy, and JSON decoding.
 - `tests/e2e`: cross-component tests.
 
+## Future tasks
+
+- Add async HTTP support for automatic polling while the user types or sends
+  messages, with coordinated session updates and clean task cancellation.
+- Add WebSocket support for server-pushed message delivery. Keep these transport
+  improvements optional; synchronous HTTP with explicit receiving satisfies
+  the current exercise.
+- Add server-side rate limiting for pre-key bundle claims to reduce malicious
+  depletion of another user's one-time pre-keys. Consider limits per requester
+  and target user, and reject rate-limited claims before consuming a pre-key.
+
 ## References
 
 - [Signal X3DH specification](https://signal.org/docs/specifications/x3dh/)
