@@ -1,18 +1,113 @@
-# nso
+# NSO messaging
 
-A small educational Python monorepo exploring end-to-end encrypted messaging with
-client-side session establishment and ratcheting. **Not production cryptography.**
+The goal is a conversation between two clients through one relay. Each client
+owns its private keys and session state. The relay needs only public bundles,
+delivery addresses and encrypted envelopes.
 
-## Status
+**Current status.** The in-memory repository can deliver a synthetic message
+from Alice to Bob and a reply from Bob to Alice. The [runnable example](#run-the-repository-conversation)
+uses two small test clients in one Python process. The Flask routes still call
+stateless stubs, and the installed client CLI only supports startup and version
+checks. **A conversation between two CLI processes is not yet available.**
+Neither encryption mode implements a secure session. Use only synthetic data.
 
-With the example configuration, the Flask relay serves `GET /health` on `127.0.0.1:8000`. The four messaging
-routes return sample success responses and store nothing.
-Both applications support `--env`, `--version` and `--help` (`-h`).
-Help and version flags work without a local configuration file.
+[Process and design](#process-and-design) · [Known gaps](#known-gaps-and-limitations) · [Configuration](#profiles) · [Tests](#development)
 
-## Quick start
+## Build from a clean checkout
 
-Install Python 3.12 and uv. Run the relay from the repository root.
+Install Python 3.12 and uv. From the root of a clean checkout of this revision,
+run these commands in a POSIX shell. The sync builds and installs all workspace
+packages into `.venv` using the pinned dependencies in `uv.lock`.
+
+```sh
+uv sync --locked --all-packages
+cp apps/client/.env.example apps/client/.env
+cp apps/server/.env.example apps/server/.env
+```
+
+On an existing checkout, preserve your local files and add any missing
+[profile settings](#profiles) instead of copying over them.
+
+## Run the repository conversation
+
+Run the entire block from the same directory. It calls the repository directly
+and needs no running Flask process. Each test client registers a synthetic bundle
+with one one-time key so the example can also demonstrate exhaustion.
+The example uses `unwrap()` to fail immediately on an unexpected result.
+
+```sh
+uv run --locked --all-packages python - <<'PY'
+from uuid import uuid4
+
+from nso_contracts.requests import MessageEnvelope, RegisterDevice
+from nso_contracts.shared import PublicPreKey, SignedPreKey
+from nso_server.repository import InMemoryRelayRepository
+
+relay = InMemoryRelayRepository()
+
+
+class DemoClient:
+    def __init__(self, name, seed):
+        self.name = name
+        bundle = RegisterDevice(
+            user_id=name,
+            identity_key=bytes([seed]) * 32,
+            signing_key=bytes([seed + 1]) * 32,
+            signed_pre_key=SignedPreKey(
+                key_id=1, public_key=bytes([seed + 2]) * 32, signature=b"X" * 64
+            ),
+            one_time_pre_keys=(PublicPreKey(key_id=2, public_key=bytes([seed + 3]) * 32),),
+        )
+        self.device_id = relay.register_device(bundle).unwrap().device_id
+
+    def send(self, recipient, text):
+        peer = relay.claim_bundle(recipient).unwrap()
+        message = MessageEnvelope(
+            message_id=uuid4(),
+            sender_id=self.name,
+            recipient_id=recipient,
+            recipient_device_id=peer.device_id,
+            payload=text.encode(),
+        )
+        receipt = relay.enqueue_message(message).unwrap()
+        assert receipt.message_id == message.message_id
+
+    def recv(self):
+        batch = relay.drain_messages(self.name).unwrap()
+        for message in batch.messages:
+            assert message.recipient_device_id == self.device_id
+            print(f"{message.sender_id} → {self.name}: {message.payload.decode()}")
+        return batch.messages
+
+
+alice = DemoClient("alice", 10)
+bob = DemoClient("bob", 20)
+alice.send("bob", "Hello Bob!")
+first = bob.recv()
+assert len(first) == 1 and first[0].payload == b"Hello Bob!"
+assert bob.recv() == ()
+bob.send("alice", "Hello Alice!")
+reply = alice.recv()
+assert len(reply) == 1 and reply[0].payload == b"Hello Alice!"
+assert relay.claim_bundle("bob").unwrap().one_time_pre_key is None
+PY
+```
+
+Expected output
+
+```text
+alice → bob: Hello Bob!
+bob → alice: Hello Alice!
+```
+
+Bob's second receive is empty. The final claim still returns Bob's device and
+reusable public keys, with `one_time_pre_key` set to `None` (JSON `null`).
+The example uses one key per device so this happens after a single claim.
+
+## Run the applications separately
+
+In terminal 1, start the Flask development server. If port 8000 is busy,
+choose a free port in `apps/server/dev.toml` and use it in the health check below.
 
 ```sh
 uv run --locked --package nso-server nso-server --env dev
@@ -25,11 +120,8 @@ stderr at INFO level.
 {"timestamp":"2027-01-01T12:00:00+00:00","level":"INFO","logger":"nso.server","message":"nso-server 0.1.0 | env=dev host=127.0.0.1 port=8000 log_level=DEBUG"}
 ```
 
-Before running client commands that load configuration, copy
-`apps/client/.env.example` to `apps/client/.env` if it does not exist. For an
-existing file, add `NSO_CLIENT_PREKEY_BATCH_SIZE=1000`.
-
-In another terminal, check the relay and client.
+In terminal 2, check the relay and client. The health check should return
+`{"status":"ok"}`. Stop the server with Ctrl+C when finished.
 
 ```sh
 curl http://127.0.0.1:8000/health
@@ -41,6 +133,115 @@ uv run --locked --package nso-client nso-client --env dev version
 The existing client `version` command validates the selected configuration
 without contacting the relay. The `--version` flag prints the installed
 package version directly.
+
+## Process and design
+
+I started with the smallest observable round trip, Alice sending once and Bob
+replying. I defined the [JSON contracts](packages/contracts/README.md) first so
+the client and server would agree on what a device, claim and receipt mean.
+I then separated the [HTTP transport](packages/http/README.md) from the
+[storage operations](apps/server/src/nso_server/repository/interface.py).
+That lets me test transport errors and concurrent delivery independently of
+key generation or session state.
+
+The hardest design question was when a request changes state. For example,
+two callers could read Bob's last one-time key before either removes it.
+Making claim a single repository operation gives one caller the key and the
+other an exhausted bundle. A similar race occurs when a send arrives during
+a drain. The message must appear in the current batch or the next one,
+exactly once. The [repository tests](apps/server/tests/test_repository.py)
+exercise both races with concurrent callers.
+
+### Follow a message through the source
+
+The diagram traces the calls made by the example. Each arrow to the repository
+corresponds to one operation in the [Python protocol](apps/server/src/nso_server/repository/interface.py).
+
+```mermaid
+sequenceDiagram
+    participant A as Alice
+    participant R as RelayRepository
+    participant B as Bob
+    A->>R: register_device(alice)
+    R-->>A: Alice's device UUID
+    B->>R: register_device(bob)
+    R-->>B: Bob's device UUID
+    A->>R: claim_bundle(bob)
+    R-->>A: Bob's device UUID, public bundle and one key
+    A->>R: enqueue_message(Hello Bob!)
+    R-->>A: Queued with Alice's message UUID
+    B->>R: drain_messages(bob)
+    R-->>B: Hello Bob!
+    B->>R: drain_messages(bob)
+    R-->>B: Empty batch
+    B->>R: claim_bundle(alice)
+    R-->>B: Alice's device UUID, public bundle and one key
+    B->>R: enqueue_message(Hello Alice!)
+    R-->>B: Queued with Bob's message UUID
+    A->>R: drain_messages(alice)
+    R-->>A: Hello Alice!
+```
+
+| HTTP operation | Repository behavior |
+| --- | --- |
+| `POST /v1/devices` | [RegisterDevice](packages/contracts/src/nso_contracts/requests.py) carries the public identity and signing keys, a signed pre-key, its signature and a batch of one-time public keys. Registration assigns one device UUID per user. A duplicate leaves the original mailbox intact. |
+| `POST /v1/bundles/<user_id>/claim` | Return the reusable public fields and consume one key. Because a claim changes state, it uses POST. Exhaustion leaves the directory entry available. |
+| `POST /v1/messages` | Check the sender, recipient and destination device. Append the [envelope](packages/contracts/src/nso_contracts/shared.py) to the recipient's mailbox and echo the sender's message UUID. The receipt confirms queueing only. |
+| `POST /v1/messages/<user_id>/drain` | Return all waiting envelopes in arrival order and clear the mailbox. One manual receive corresponds to one drain. |
+
+The example resolves each peer once. Bob needs Alice's device UUID to reply
+because the envelope identifies the sender by username. In an established
+encrypted session, a reply should reuse the session without consuming a fresh
+pre-key for every message.
+
+### Why these boundaries
+
+- **Client.** The [Typer entry point](apps/client/src/nso_client/main.py)
+  loads validated settings. Manual receiving fits synchronous HTTP and keeps
+  command order explicit. A long-running client will need to own its device
+  and peer sessions across commands. The [encryption interface](packages/protocol/src/nso_protocol/encryption.py)
+  belongs on the client so the relay never needs private keys or session secrets.
+- **Server.** [Flask routes](apps/server/src/nso_server/routes.py) handle HTTP
+  status codes and serialization. They currently call [fixture operations](apps/server/src/nso_server/relay.py).
+  The repository accepts validated models and returns typed `Result` values.
+  Sharing one repository per Flask app will preserve state between requests
+  while keeping tests isolated.
+- **Storage.** The [in-memory adapter](apps/server/src/nso_server/repository/memory.py)
+  keeps reusable public fields frozen. A deque lets each claim remove the
+  first key efficiently. A list fits the mailbox because sends append and a
+  drain takes the entire batch. Each repository has three locks. One protects
+  the device registry, one protects all pre-key queues and one protects all
+  mailboxes. Registrations never replace or remove a device, so operations
+  release the registry lock before taking a queue lock. A claim can proceed
+  during a drain, even for the same user.
+- **Transport.** The HTTP adapter makes one attempt. A timeout can occur
+  after a claim, enqueue or drain has succeeded. An automatic retry could
+  consume another key or duplicate a message. A lost drain response can lose
+  the batch even though the server handled the request correctly.
+
+## Known gaps and limitations
+
+- **Application integration.** The CLI has no register, send or receive
+  commands yet. The HTTP stubs ignore registration and enqueue bodies, return
+  fixed receipts and always drain an empty mailbox. The remaining integration
+  work includes validating requests, connecting Flask to the repository and
+  exercising two independent client processes against the running server.
+- **Encryption.** The sample bytes have no cryptographic meaning. Base64 is
+  reversible. Real key generation, signature verification, initial secret
+  derivation, separate sending and receiving chains, authenticated message
+  encryption and the DH ratchet are all missing. The envelope still needs a
+  way to carry session establishment and ratchet information. The shared
+  models have separate identity and signing fields to allow X25519 agreement
+  and Ed25519 signing as permitted by the exercise.
+- **Identity and delivery.** Checking that a user and device exist does not
+  authenticate a sender or authorize mailbox access. The exercise assumes
+  one device per user and ordered, lossless delivery. There are no delivery
+  acknowledgements, retransmissions or out-of-order handling.
+- **Lifetime.** The directory and queues disappear with the repository.
+  Separate server processes cannot share this memory. Durable storage and
+  pre-key replenishment are outside the exercise.
+
+## Logging
 
 Each application uses one named logger per process, supplied by its runtime
 configuration alongside immutable settings. The selected TOML profile controls
@@ -153,20 +354,11 @@ uv run --all-packages mypy
 uv run --all-packages pytest
 ```
 
-## Architecture
-
-- `apps/client`: CLI, session management and transport orchestration.
-- `apps/server`: public-key directory and ciphertext relay (no private keys).
-- `packages/protocol`: client-side cryptographic state and protocol logic.
-- [`packages/contracts`](packages/contracts/README.md) defines the shared JSON
-  requests, responses and public errors.
-- `packages/logging`: shared logger setup, JSON formatting and client message-log policy.
-- [`packages/http`](packages/http/README.md): typed synchronous HTTP transport,
-  explicit errors, timeout and response-size policy, and JSON decoding.
-- `tests/e2e`: cross-component tests.
-
 ## Future tasks
 
+- Consider separate pre-key and mailbox locks per device if unrelated users
+  contend for the same queue lock. Keep the registry lock for registration
+  and lookup. This would let Alice and Bob drain their mailboxes concurrently.
 - Add async HTTP support for automatic polling while the user types or sends
   messages, with coordinated session updates and clean task cancellation.
 - Add WebSocket support for server-pushed message delivery. Keep these transport
@@ -178,6 +370,10 @@ uv run --all-packages pytest
 - Add one-time pre-key replenishment when needed. For the initial implementation,
   use the configured initial batch without automatic replenishment or adaptive
   batch sizing.
+- Add a PostgreSQL storage adapter so public key bundles and queued envelopes
+  survive restarts and multiple relay instances can share the same state.
+  Use transactions to keep one-time pre-key claims and mailbox drains atomic
+  across instances.
 
 ## References
 
