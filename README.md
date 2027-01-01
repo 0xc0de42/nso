@@ -5,9 +5,9 @@ client-side session establishment and ratcheting. **Not production cryptography.
 
 ## Status
 
-The relay currently provides only the original health-check scaffold.
-The Flask endpoints and server startup configuration are pending separate review.
-The client supports `--env`, `--version` and `--help` (`-h`).
+With the example configuration, the Flask relay serves `GET /health` on `127.0.0.1:8000`. The four messaging
+routes return sample success responses and store nothing.
+Both applications support `--env`, `--version` and `--help` (`-h`).
 Help and version flags work without a local configuration file.
 
 ## Quick start
@@ -15,13 +15,21 @@ Help and version flags work without a local configuration file.
 Install Python 3.12 and uv. Run the relay from the repository root.
 
 ```sh
-uv run --locked --package nso-server nso-server
+uv run --locked --package nso-server nso-server --env dev
+```
+
+The application logger writes the public settings of the selected profile to
+stderr at INFO level.
+
+```text
+{"timestamp":"2027-01-01T12:00:00+00:00","level":"INFO","logger":"nso.server","message":"nso-server 0.1.0 | env=dev host=127.0.0.1 port=8000 log_level=DEBUG"}
 ```
 
 In another terminal, check the relay and client.
 
 ```sh
 curl http://127.0.0.1:8000/health
+uv run --locked --package nso-server nso-server --version
 uv run --locked --package nso-client nso-client --version
 uv run --locked --package nso-client nso-client --env dev version
 ```
@@ -30,7 +38,7 @@ The existing client `version` command validates the selected configuration
 without contacting the relay. The `--version` flag prints the installed
 package version directly.
 
-The client uses one named logger per process, supplied by its runtime
+Each application uses one named logger per process, supplied by its runtime
 configuration alongside immutable settings. The selected TOML profile controls
 the log level. Configure logging during startup before starting worker threads.
 Repeated sequential setup reuses the logger and handler and applies the latest
@@ -46,8 +54,7 @@ even at DEBUG level. Content is excluded before a log record is created.
 Use the active runtime's message logger after configuration changes. Both modes
 respect the profile's log level; message events are INFO events.
 
-The shared package is also available for future server integration.
-The relay must never receive plaintext.
+The relay shares logging infrastructure but has no plaintext logging mode.
 Never pass keys, credentials, session secrets or message bodies to ordinary
 logger calls. Plain content logging is for synthetic debugging fixtures.
 Message exchange remains unimplemented; this API is ready for those call sites
@@ -57,15 +64,16 @@ a guarantee of production security.
 ## Profiles
 
 Choose `dev` or `prod` with `--env`. The flag takes precedence over the process
-environment, which takes precedence over the client’s local `.env` file.
+environment, which takes precedence over the application’s local `.env` file.
 An empty or invalid selector stops startup.
 
 | Application | Local file | Example | If omitted |
 | --- | --- | --- | --- |
 | [Client](apps/client/src/nso_client/startup/config.py) | `apps/client/.env` | `NSO_CLIENT_ENV=dev` | `prod` |
+| [Server](apps/server/src/nso_server/startup/config.py) | `apps/server/.env` | `NSO_SERVER_ENV=dev` | Startup fails |
 
 From an application directory or standalone installation, place the selector in
-`.env` in the working directory. The client stores nonsecret settings in its
+`.env` in the working directory. Each app stores nonsecret settings in its
 root `dev.toml` and `prod.toml`. Its `startup/config.py` selects and validates
 the complete profile. Installed wheels include both files. Both profiles use
 loopback on port 8000. No individual setting can be overridden through CLI flags
@@ -98,6 +106,18 @@ $ nso-client --help
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────╮
 │ version  Show the client version.                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+```console
+$ nso-server --help
+usage: nso-server [-h] [--env {dev,prod}] [--version]
+
+Start the NSO development relay.
+
+options:
+  -h, --help        show this help message and exit
+  --env {dev,prod}  Select a profile. Required if NSO_SERVER_ENV is unset.
+  --version         Show the server version.
 ```
 
 ## Development
