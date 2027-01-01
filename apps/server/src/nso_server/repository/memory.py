@@ -1,4 +1,4 @@
-"""Process-local relay storage. Each instance owns its directory and lock."""
+"""Process-local relay storage with independent registry, pre-key and mailbox locks."""
 
 from collections import deque
 from dataclasses import dataclass, field
@@ -24,7 +24,11 @@ class InMemoryRelayRepository:
     def __init__(self) -> None:
         self._devices: dict[UserId, _Device] = {}
         self._device_ids: set[UUID] = set()
-        self._lock = Lock()
+        # Devices are never replaced or removed, so a lookup remains valid
+        # after releasing the registry lock and before acquiring a queue lock.
+        self._registry_lock = Lock()
+        self._prekeys_lock = Lock()
+        self._mailboxes_lock = Lock()
 
     def register_device(self, request: RegisterDevice) -> Result[DeviceRegistered, ErrorCode]:
         # Keep the reusable public fields separate so consumed keys leave storage.
@@ -35,7 +39,7 @@ class InMemoryRelayRepository:
             signed_pre_key=request.signed_pre_key,
         )
         remaining = deque(request.one_time_pre_keys)
-        with self._lock:
+        with self._registry_lock:
             if request.user_id in self._devices:
                 return Err(ErrorCode.DUPLICATE_USER)
             device_id = uuid4()
@@ -45,10 +49,11 @@ class InMemoryRelayRepository:
             return Ok(receipt)
 
     def claim_bundle(self, user_id: UserId) -> Result[BundleResponse, ErrorCode]:
-        with self._lock:
+        with self._registry_lock:
             device = self._devices.get(user_id)
             if device is None:
                 return Err(ErrorCode.UNKNOWN_USER)
+        with self._prekeys_lock:
             response = BundleResponse(
                 user_id=user_id,
                 device_id=device.device_id,
@@ -62,7 +67,7 @@ class InMemoryRelayRepository:
             return Ok(response)
 
     def enqueue_message(self, envelope: MessageEnvelope) -> Result[MessageQueued, ErrorCode]:
-        with self._lock:
+        with self._registry_lock:
             recipient = self._devices.get(envelope.recipient_id)
             if recipient is None or envelope.sender_id not in self._devices:
                 return Err(ErrorCode.UNKNOWN_USER)
@@ -70,15 +75,17 @@ class InMemoryRelayRepository:
                 return Err(ErrorCode.UNKNOWN_DEVICE)
             if envelope.recipient_device_id != recipient.device_id:
                 return Err(ErrorCode.DEVICE_MISMATCH)
-            receipt = MessageQueued(status="queued", message_id=envelope.message_id)
+        receipt = MessageQueued(status="queued", message_id=envelope.message_id)
+        with self._mailboxes_lock:
             recipient.mailbox.append(envelope)
-            return Ok(receipt)
+        return Ok(receipt)
 
     def drain_messages(self, user_id: UserId) -> Result[DrainResponse, ErrorCode]:
-        with self._lock:
+        with self._registry_lock:
             device = self._devices.get(user_id)
             if device is None:
                 return Err(ErrorCode.UNKNOWN_USER)
+        with self._mailboxes_lock:
             response = DrainResponse(messages=tuple(device.mailbox))
             device.mailbox.clear()
             return Ok(response)

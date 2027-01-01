@@ -209,9 +209,11 @@ pre-key for every message.
 - **Storage.** The [in-memory adapter](apps/server/src/nso_server/repository/memory.py)
   keeps reusable public fields frozen. A deque lets each claim remove the
   first key efficiently. A list fits the mailbox because sends append and a
-  drain takes the entire batch. One lock per repository protects compound
-  operations. A large drain can delay another user, an acceptable tradeoff
-  for two clients in one relay process.
+  drain takes the entire batch. Each repository has three locks. One protects
+  the device registry, one protects all pre-key queues and one protects all
+  mailboxes. Registrations never replace or remove a device, so operations
+  release the registry lock before taking a queue lock. A claim can proceed
+  during a drain, even for the same user.
 - **Transport.** The HTTP adapter makes one attempt. A timeout can occur
   after a claim, enqueue or drain has succeeded. An automatic retry could
   consume another key or duplicate a message. A lost drain response can lose
@@ -354,6 +356,9 @@ uv run --all-packages pytest
 
 ## Future tasks
 
+- Consider separate pre-key and mailbox locks per device if unrelated users
+  contend for the same queue lock. Keep the registry lock for registration
+  and lookup. This would let Alice and Bob drain their mailboxes concurrently.
 - Add async HTTP support for automatic polling while the user types or sends
   messages, with coordinated session updates and clean task cancellation.
 - Add WebSocket support for server-pushed message delivery. Keep these transport

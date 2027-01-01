@@ -1,12 +1,14 @@
 """Behavior required of each relay storage adapter."""
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
 from nso_contracts.errors import ErrorCode
 from nso_contracts.requests import MessageEnvelope, RegisterDevice
+from nso_contracts.responses import DrainResponse
 from nso_contracts.shared import PublicPreKey, SignedPreKey
 from nso_server.repository import InMemoryRelayRepository, RelayRepository
 
@@ -120,3 +122,30 @@ def test_concurrent_drains_and_enqueue(repository: RelayRepository) -> None:
     assert sorted(item.message_id for items in batches for item in items) == sorted(
         item.message_id for item in (*batch, late)
     )
+
+
+def test_memory_drain_allows_registration_and_claims() -> None:
+    repo = InMemoryRelayRepository()
+    repo.register_device(registration("bob")).unwrap()
+    draining = Event()
+    resume = Event()
+
+    def pause_snapshot(*, messages: tuple[MessageEnvelope, ...]) -> DrainResponse:
+        draining.set()
+        assert resume.wait(timeout=10)
+        return DrainResponse(messages=messages)
+
+    with (
+        patch("nso_server.repository.memory.DrainResponse", side_effect=pause_snapshot),
+        ThreadPoolExecutor(max_workers=2) as pool,
+    ):
+        drain = pool.submit(repo.drain_messages, "bob")
+        try:
+            assert draining.wait(timeout=5)
+            claim = pool.submit(repo.claim_bundle, "bob")
+            assert claim.result(timeout=3).unwrap().one_time_pre_key is not None
+            register = pool.submit(repo.register_device, registration("alice"))
+            assert register.result(timeout=3).unwrap().status == "registered"
+        finally:
+            resume.set()
+        assert drain.result(timeout=5).unwrap().messages == ()
