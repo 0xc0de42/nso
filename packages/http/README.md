@@ -40,8 +40,11 @@ with HttpxClient(policy) as client:
 - Each send makes at most one application attempt. The default HTTP transport
   disables connection retries. Redirects become status errors and are never
   followed. A supplied test transport must also honor this contract.
-- Only 2xx statuses return `Ok`. Other statuses return `Err` with the status
-  code. Response bodies and headers are not copied into error values.
+- By default only 2xx statuses return `Ok`. Set the request's keyword-only
+  `return_client_errors=True` to also receive bounded 4xx responses for
+  application-level error validation. Callers must check the status before
+  decoding a success model. Redirects and 5xx responses still return `Err`.
+  Error values never contain response bodies or headers.
 - Response bodies are streamed and checked against the configured decoded-byte
   limit, including error bodies. The stream closes on success, status errors,
   size errors and read failures. This limits retained response data, not the

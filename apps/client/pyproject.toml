@@ -4,9 +4,9 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "nso-contracts",
+    "nso-http",
     "nso-logging",
     "nso-protocol",
-    "httpx>=0.28",
     "typer>=0.15",
     "option>=2.1.0,<3",
     "typing-extensions>=4.10",
@@ -21,6 +21,7 @@ nso-client = "nso_client.main:main"
 [tool.uv.sources]
 nso-logging = { workspace = true }
 nso-contracts = { workspace = true }
+nso-http = { workspace = true }
 nso-protocol = { workspace = true }
 
 [build-system]

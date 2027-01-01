@@ -30,6 +30,9 @@ def test_client_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
     [
         ("server_url", "ftp://example.org"),
         ("timeout_seconds", float("inf")),
+        ("max_response_bytes", 0),
+        ("server_url", "http://relay/?redirect=true"),
+        ("server_url", "http://relay/#fragment"),
         ("prekey_batch_size", 0),
         ("log_level", "unknown"),
         ("encryption_mode", "PLAIN"),

@@ -74,7 +74,10 @@ class HttpxClient:
                             HttpError(HttpErrorCode.RESPONSE_TOO_LARGE, response.status_code, True)
                         )
                     body.extend(chunk)
-                if not 200 <= response.status_code < 300:
+                client_error = 400 <= response.status_code < 500
+                if not 200 <= response.status_code < 300 and not (
+                    request.return_client_errors and client_error
+                ):
                     return Err(HttpError(HttpErrorCode.STATUS, response.status_code, True))
                 return Ok(
                     HttpResponse(
