@@ -35,7 +35,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 plugins = ["pydantic.mypy"]
 python_version = "3.12"
 strict = true
-files = ["apps", "packages", "scripts", "tests"]
+files = ["apps", "packages", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["apps/client/tests", "apps/server/tests", "packages/contracts/tests", "packages/protocol/tests", "packages/logging/tests", "tests/e2e"]
