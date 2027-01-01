@@ -7,8 +7,9 @@
 - Use cryptographic primitive libraries, not prebuilt session or ratchet engines.
 - The relay must never receive private keys, plaintext, or session secrets.
 - Do not log secrets; do not commit key material or private assignment documents.
-- Keep `IMPLEMENTATION_PLAN.md` local. Never stage, commit, push or include it in
-  submission archives.
+- Keep all implementation plans local, regardless of name, format or location.
+  Never stage, commit, push or include them in submission archives.
+  Use `<topic>_IMPLEMENTATION_PLAN.md` so Git ignores new plans automatically.
 - Add tests for normal operation and failure paths before introducing behavior.
 - Run Ruff lint/format, mypy strict, and pytest before submitting changes.
 - Document deviations and assumptions; never claim production security.
