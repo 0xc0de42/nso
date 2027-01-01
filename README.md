@@ -28,6 +28,11 @@ The existing client `version` command validates the selected configuration
 without contacting the relay. The `--version` flag prints the installed
 package version directly.
 
+The client uses one named logger per process, supplied by its runtime
+configuration alongside immutable settings. The selected TOML profile controls
+the log level. Repeated initialization reuses the logger and handler and applies
+the latest validated level. Help and version flags do not initialize logging.
+
 ## Profiles
 
 Choose `dev` or `prod` with `--env`. The flag takes precedence over the process

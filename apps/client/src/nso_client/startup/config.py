@@ -1,8 +1,11 @@
 """Predefined client profiles and selection."""
 
+import logging
 import tomllib
+from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
+from threading import Lock
 from typing import Final, Literal, Optional, Self
 
 from nso_protocol.encryption import EncryptionMode
@@ -40,3 +43,32 @@ def load_config(profile: Optional[Profile] = None) -> ClientSettings:
     with (PROFILE_DIR / PROFILE_FILES[selected]).open("rb") as stream:
         values = tomllib.load(stream)
     return ClientSettings.model_validate({**values, "environment": selected})
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeConfig:
+    """Validated settings and the process-owned, mutable application logger."""
+
+    settings: ClientSettings
+    logger: logging.Logger = field(repr=False, compare=False)
+
+
+_LOGGER = logging.getLogger("nso.client")
+_LOGGER_LOCK = Lock()
+
+
+def load_runtime_config(profile: Optional[Profile] = None) -> RuntimeConfig:
+    """Validate configuration before initializing the shared application logger.
+
+    Startup owns logging configuration. Repeated calls reuse the handler and
+    apply the latest validated level to the same process-wide logger.
+    """
+    settings = load_config(profile)
+    with _LOGGER_LOCK:
+        if not _LOGGER.handlers:
+            handler = logging.StreamHandler()
+            handler.setFormatter(logging.Formatter("%(name)s %(levelname)s %(message)s"))
+            _LOGGER.addHandler(handler)
+        _LOGGER.setLevel(settings.log_level)
+        _LOGGER.propagate = False
+    return RuntimeConfig(settings=settings, logger=_LOGGER)

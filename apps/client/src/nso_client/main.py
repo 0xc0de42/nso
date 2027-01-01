@@ -1,6 +1,5 @@
 """Client startup and command dispatch."""
 
-import logging
 import tomllib
 
 import typer
@@ -8,14 +7,13 @@ from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
 from nso_client.startup.cli import app
-from nso_client.startup.config import VERSION, load_config
+from nso_client.startup.config import VERSION, load_runtime_config
 
 
 @app.command()
 def version(ctx: typer.Context) -> None:
     """Show the client version."""
-    settings = load_config(profile=ctx.obj)
-    logging.basicConfig(level=settings.log_level)
+    ctx.obj = load_runtime_config(profile=ctx.obj)
     typer.echo(VERSION)
 
 

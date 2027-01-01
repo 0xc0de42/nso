@@ -55,7 +55,7 @@
 
 Use the same separation of responsibilities for the client and server.
 
-- `main.py` calls `config.load_config()`, handles the outcome, configures logging
+- `main.py` calls `config.load_runtime_config()`, handles the outcome
   and starts the application. If startup fails, report all available errors
   together without exposing input values and exit with a nonzero status.
 - Keep nonsecret settings in each application's root `dev.toml` and `prod.toml`.
@@ -69,6 +69,20 @@ Use the same separation of responsibilities for the client and server.
   variable, then its own `.env` file. Only the client selector defaults to
   `prod` when omitted. Reject empty or invalid selectors. Add deployment secret
   fields to `env.py` only when needed and never include their values in output.
+
+## Shared resources and logging
+
+- Use a singleton when a resource needs one shared identity per application
+  process, such as the application logger. Prefer existing library registries
+  over custom singleton classes. Make ownership and initialization explicit,
+  and isolate shared state in tests. Keep request and session state scoped to
+  their owners rather than making them process-wide.
+- Let `startup/config.py` provide the application logger alongside validated
+  settings in a frozen, slotted runtime configuration. Initialize logging only
+  after validation, use the profile's log level, and reuse handlers on repeated
+  initialization. The logger remains a mutable resource. Keep help and version
+  flags free of logging setup, leave root logging untouched, and log only
+  explicitly approved public configuration fields.
 
 ## Error handling
 
