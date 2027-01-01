@@ -107,8 +107,10 @@ Use the same separation of responsibilities for the client and server.
 
 ## Error handling
 
-- Only `main.py` may decide to terminate the process or catch exceptions in
-  application code. The shared `nso-http` adapter may catch specific transport
+- Only `main.py` may decide to terminate the process. External input adapters
+  may catch specific parsing or validation exceptions around the input conversion
+  alone and return typed `Err` values without exposing the input. Keep other
+  application exception handling in `main.py`. The shared `nso-http` adapter may catch specific transport
   and JSON-decoding exceptions solely to return typed `Err` values. It must
   not log or exit. Keep each protected operation small and allow unexpected
   programming errors to propagate.

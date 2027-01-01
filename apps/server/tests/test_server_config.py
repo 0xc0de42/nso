@@ -26,7 +26,10 @@ def test_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize("host", ["localhost", "relay-1", "relay.example.", "127.0.0.1", "::1"])
 def test_host_formats(host: str) -> None:
     assert (
-        ServerSettings(environment=Profile.DEV, host=host, port=8000, log_level="INFO").host == host
+        ServerSettings(
+            max_mailbox_size=2, environment=Profile.DEV, host=host, port=8000, log_level="INFO"
+        ).host
+        == host
     )
 
 
@@ -36,13 +39,21 @@ def test_host_formats(host: str) -> None:
 )
 def test_invalid_host(host: str) -> None:
     with pytest.raises(ValidationError):
-        ServerSettings(environment=Profile.DEV, host=host, port=8000, log_level="INFO")
+        ServerSettings(
+            max_mailbox_size=2, environment=Profile.DEV, host=host, port=8000, log_level="INFO"
+        )
 
 
 @pytest.mark.parametrize("port", [0, 65536])
 def test_invalid_port(port: int) -> None:
     with pytest.raises(ValidationError):
-        ServerSettings(environment=Profile.DEV, host="localhost", port=port, log_level="DEBUG")
+        ServerSettings(
+            max_mailbox_size=2,
+            environment=Profile.DEV,
+            host="localhost",
+            port=port,
+            log_level="DEBUG",
+        )
 
 
 def test_reject_setting_in_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -50,3 +61,17 @@ def test_reject_setting_in_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     Path(".env").write_text("NSO_SERVER_ENV=dev\nNSO_SERVER_PORT=8010\n")
     with pytest.raises(ValidationError):
         load_config([])
+
+
+@pytest.mark.parametrize("limit", [False, 0, -1, 1.5, "5"])
+def test_invalid_mailbox_size(limit: object) -> None:
+    with pytest.raises(ValidationError):
+        ServerSettings.model_validate(
+            dict(
+                environment="dev",
+                host="localhost",
+                port=8000,
+                log_level="INFO",
+                max_mailbox_size=limit,
+            )
+        )

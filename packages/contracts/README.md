@@ -1,8 +1,8 @@
 # Relay JSON contracts
 
-The Flask relay still returns sample receipts and stores nothing. It validates
-the user ID on claim and drain paths. The registration and enqueue stubs still
-ignore request bodies. The examples below describe the shared models.
+The Flask relay validates registration and enqueue bodies and stores public
+bundles and queued envelopes in memory. Each device has a bounded mailbox.
+A full mailbox rejects a new envelope without evicting any queued messages.
 
 User IDs are case-sensitive and contain one or more ASCII letters, digits,
 underscores or hyphens. A user ID identifies one device. These identifiers
@@ -87,5 +87,5 @@ Only the code and message appear in the body.
 | 400 | `invalid_request` |
 | 404 | `unknown_user`, `unknown_device`, `route_not_found` |
 | 405 | `method_not_allowed` |
-| 409 | `duplicate_user`, `device_mismatch` |
+| 409 | `duplicate_user`, `device_mismatch`, `mailbox_full` |
 | 415 | `unsupported_media_type` |
