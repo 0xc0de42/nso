@@ -15,22 +15,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  select:
-    name: Select validation jobs
-    runs-on: ubuntu-24.04
-    outputs:
-      protocol: ${{ steps.select.outputs.protocol }}
-      client: ${{ steps.select.outputs.client }}
-      server: ${{ steps.select.outputs.server }}
-      integration: ${{ steps.select.outputs.integration }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - id: select
-        run: python3 scripts/ci/select_jobs.py
-
   quality:
     name: Lint and type check
     runs-on: ubuntu-24.04
@@ -46,10 +30,8 @@ jobs:
       - run: uv run --locked --all-packages ruff format --check .
       - run: uv run --locked --all-packages mypy
 
-  protocol:
-    name: Shared packages
-    needs: select
-    if: needs.select.outputs.protocol == 'true'
+  tests:
+    name: Tests
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -59,71 +41,16 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --all-packages --locked
-      - run: uv run --locked --all-packages pytest packages/protocol/tests packages/contracts/tests packages/logging/tests
-
-  client:
-    name: Client
-    needs: select
-    if: needs.select.outputs.client == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - run: uv sync --all-packages --locked
-      - run: uv run --locked --all-packages pytest apps/client/tests
-
-  server:
-    name: Server
-    needs: select
-    if: needs.select.outputs.server == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - run: uv sync --all-packages --locked
-      - run: uv run --locked --all-packages pytest apps/server/tests
-
-  integration:
-    name: Integration
-    needs: [select, protocol, client, server]
-    if: ${{ !cancelled() && needs.select.outputs.integration == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - run: uv sync --all-packages --locked
-      - run: uv run --locked --all-packages pytest tests/e2e
+      - run: uv run --locked --all-packages pytest
 
   gate:
     name: Release checks
     if: always()
-    needs: [select, quality, protocol, client, server, integration]
+    needs: [quality, tests]
     runs-on: ubuntu-24.04
     env:
-      SELECT: ${{ needs.select.result }}
       QUALITY: ${{ needs.quality.result }}
-      JOBS: ${{ toJSON(needs) }}
+      TESTS: ${{ needs.tests.result }}
     steps:
       - name: Verify required checks
-        run: |
-          python3 - <<'PY'
-          import json, os
-          jobs = json.loads(os.environ["JOBS"])
-          assert os.environ["SELECT"] == os.environ["QUALITY"] == "success"
-          for name in ("protocol", "client", "server", "integration"):
-              required = jobs["select"]["outputs"][name] == "true"
-              expected = "success" if required else "skipped"
-              assert jobs[name]["result"] == expected, (name, jobs[name]["result"], expected)
-          PY
+        run: test "$QUALITY" = success && test "$TESTS" = success
