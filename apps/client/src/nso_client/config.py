@@ -2,7 +2,7 @@
 
 import tomllib
 from pathlib import Path
-from typing import Literal, Self, TypedDict, Unpack
+from typing import Literal, Optional, Self, TypedDict, Unpack
 
 from nso_protocol.protection import ProtectionMode
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
@@ -13,10 +13,10 @@ PROFILES = Path(__file__).with_name("profiles")
 
 
 class ClientOptions(TypedDict, total=False):
-    server_url: str | None
-    timeout_seconds: float | None
-    log_level: str | None
-    prekey_batch_size: int | None
+    server_url: Optional[str]
+    timeout_seconds: Optional[float]
+    log_level: Optional[str]
+    prekey_batch_size: Optional[int]
 
 
 class ClientSettings(BaseModel):

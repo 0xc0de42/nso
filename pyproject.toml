@@ -27,6 +27,8 @@ target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
+# Preserve typing.Optional for nullable values.
+ignore = ["UP045"]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.mypy]

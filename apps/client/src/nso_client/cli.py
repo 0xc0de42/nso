@@ -1,6 +1,6 @@
 """Parse client options before dispatching a command."""
 
-from typing import Annotated
+from typing import Annotated, Optional
 
 import typer
 
@@ -16,13 +16,13 @@ app = typer.Typer(
 @app.callback()
 def cli(
     ctx: typer.Context,
-    server_url: Annotated[str | None, typer.Option(help="Relay HTTP or HTTPS URL.")] = None,
+    server_url: Annotated[Optional[str], typer.Option(help="Relay HTTP or HTTPS URL.")] = None,
     timeout_seconds: Annotated[
-        float | None, typer.Option(help="Request timeout in seconds.")
+        Optional[float], typer.Option(help="Request timeout in seconds.")
     ] = None,
-    log_level: Annotated[str | None, typer.Option(help="Client logging level.")] = None,
+    log_level: Annotated[Optional[str], typer.Option(help="Client logging level.")] = None,
     prekey_batch_size: Annotated[
-        int | None, typer.Option(help="Number of one-time pre-keys per batch.")
+        Optional[int], typer.Option(help="Number of one-time pre-keys per batch.")
     ] = None,
 ) -> None:
     """Override settings from the selected client profile."""

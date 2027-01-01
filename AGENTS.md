@@ -43,6 +43,8 @@ Use the same separation of responsibilities for the client and server.
 
 - Use Python 3.12's `typing` module and import newer typing features such as
   `TypeIs` from `typing_extensions` (distributed as `typing-extensions`).
+- Use `typing.Optional[T]` for nullable Python values, including CLI arguments,
+  configuration overrides and wire fields. Avoid `T | None` and `None | T`.
 - Use `option` for both `Option` and `Result` in domain APIs.
 - Return `Option[T]` when absence is normal, such as a missing directory entry.
   Use `Some(value)` or a typed empty value such as `Option[int].NONE()`.
