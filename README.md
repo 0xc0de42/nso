@@ -5,7 +5,9 @@ client-side session establishment and ratcheting. **Not production cryptography.
 
 ## Status
 
-The relay provides a health check. The client supports `--env`, `--version` and `--help` (`-h`).
+With the example configuration, the Flask relay serves `GET /health` on `127.0.0.1:8000`. The four messaging
+routes return sample success responses and store nothing.
+Both applications support `--env`, `--version` and `--help` (`-h`).
 Help and version flags work without a local configuration file.
 
 ## Quick start
@@ -13,13 +15,21 @@ Help and version flags work without a local configuration file.
 Install Python 3.12 and uv. Run the relay from the repository root.
 
 ```sh
-uv run --locked --package nso-server nso-server
+uv run --locked --package nso-server nso-server --env dev
+```
+
+The application logger writes the public settings of the selected profile to
+stderr at INFO level.
+
+```text
+nso.server INFO nso-server 0.1.0 | env=dev host=127.0.0.1 port=8000 log_level=DEBUG
 ```
 
 In another terminal, check the relay and client.
 
 ```sh
 curl http://127.0.0.1:8000/health
+uv run --locked --package nso-server nso-server --version
 uv run --locked --package nso-client nso-client --version
 uv run --locked --package nso-client nso-client --env dev version
 ```
@@ -28,7 +38,7 @@ The existing client `version` command validates the selected configuration
 without contacting the relay. The `--version` flag prints the installed
 package version directly.
 
-The client uses one named logger per process, supplied by its runtime
+Each application uses one named logger per process, supplied by its runtime
 configuration alongside immutable settings. The selected TOML profile controls
 the log level. Repeated initialization reuses the logger and handler and applies
 the latest validated level. Help and version flags do not initialize logging.
@@ -36,15 +46,16 @@ the latest validated level. Help and version flags do not initialize logging.
 ## Profiles
 
 Choose `dev` or `prod` with `--env`. The flag takes precedence over the process
-environment, which takes precedence over the client’s local `.env` file.
+environment, which takes precedence over the application’s local `.env` file.
 An empty or invalid selector stops startup.
 
 | Application | Local file | Example | If omitted |
 | --- | --- | --- | --- |
 | [Client](apps/client/src/nso_client/startup/config.py) | `apps/client/.env` | `NSO_CLIENT_ENV=dev` | `prod` |
+| [Server](apps/server/src/nso_server/startup/config.py) | `apps/server/.env` | `NSO_SERVER_ENV=dev` | Startup fails |
 
 From an application directory or standalone installation, place the selector in
-`.env` in the working directory. The client stores nonsecret settings in its
+`.env` in the working directory. Each app stores nonsecret settings in its
 root `dev.toml` and `prod.toml`. Its `startup/config.py` selects and validates
 the complete profile. Installed wheels include both files. Both profiles use
 loopback on port 8000. No individual setting can be overridden through CLI flags
@@ -56,7 +67,7 @@ Missing or malformed profiles stop startup without falling back to another file.
 | `dev` | `DEBUG` | `PLAIN` reserved for synthetic test fixtures |
 | `prod` | `INFO` | `ENCRYPTED` required |
 
-The client currently needs a deployment credential. Keep private keys, messages
+Neither app currently needs a deployment credential. Keep private keys, messages
 and session secrets out of configuration files and logs.
 
 The [MessageEncryption interface](packages/protocol/src/nso_protocol/encryption.py)
@@ -77,6 +88,18 @@ $ nso-client --help
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────╮
 │ version  Show the client version.                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+```console
+$ nso-server --help
+usage: nso-server [-h] [--env {dev,prod}] [--version]
+
+Start the NSO development relay.
+
+options:
+  -h, --help        show this help message and exit
+  --env {dev,prod}  Select a profile. Required if NSO_SERVER_ENV is unset.
+  --version         Show the server version.
 ```
 
 ## Development
