@@ -651,6 +651,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "typing-extensions" },
     { name = "validators" },
+    { name = "werkzeug" },
 ]
 
 [package.metadata]
@@ -663,6 +664,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.11,<3" },
     { name = "typing-extensions", specifier = ">=4.10" },
     { name = "validators", specifier = ">=0.36,<0.37" },
+    { name = "werkzeug", specifier = ">=3.1,<4" },
 ]
 
 [[package]]

@@ -17,6 +17,16 @@ class _MessageEvent:
     content: Optional[bytes] = field(repr=False)
 
 
+@dataclass(frozen=True, slots=True)
+class RelayEvent:
+    """Allowlisted metadata for successful relay operations."""
+
+    event: Literal["device_registered", "bundle_claimed", "message_queued", "mailbox_drained"]
+    message_id: Optional[UUID] = None
+    byte_count: Optional[int] = None
+    message_count: Optional[int] = None
+
+
 class JsonFormatter(logging.Formatter):
     """Emit single-line JSON, without arbitrary extras or exception input values."""
 
@@ -37,6 +47,15 @@ class JsonFormatter(logging.Formatter):
             if message.content is not None:
                 event["content"] = message.content.decode("utf-8", errors="backslashreplace")
                 event["content_base64"] = b64encode(message.content).decode("ascii")
+        elif isinstance(record.msg, RelayEvent):
+            relay = record.msg
+            event["event"] = relay.event
+            if relay.message_id is not None:
+                event["message_id"] = str(relay.message_id)
+            if relay.byte_count is not None:
+                event["byte_count"] = relay.byte_count
+            if relay.message_count is not None:
+                event["message_count"] = relay.message_count
         else:
             event["message"] = record.getMessage()
         return json.dumps(event, ensure_ascii=True)

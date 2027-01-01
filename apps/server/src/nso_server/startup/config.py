@@ -23,6 +23,7 @@ class ServerSettings(BaseModel):
 
     environment: Profile
     host: str = Field(min_length=1, max_length=253)
+    max_mailbox_size: int = Field(gt=0, strict=True)
     port: int = Field(ge=1, le=65535)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 

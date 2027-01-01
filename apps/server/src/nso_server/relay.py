@@ -1,42 +1,69 @@
-"""Stateless relay stubs. The fixture bytes have no cryptographic meaning."""
+"""Translate storage outcomes into public receipts and metadata-only events."""
 
-from uuid import UUID
+import logging
+from dataclasses import dataclass
 
-from nso_contracts.responses import (
-    BundleResponse,
-    DeviceRegistered,
-    DrainResponse,
-    MessageQueued,
-    PublicPreKey,
-    SignedPreKey,
-)
+from nso_contracts.errors import ErrorCode
+from nso_contracts.requests import MessageEnvelope, RegisterDevice
+from nso_contracts.responses import BundleResponse, DeviceRegistered, DrainResponse, MessageQueued
+from nso_contracts.shared import UserId
+from nso_logging import RelayEvent
+from option import Err, Ok, Result
 
-_STUB_DEVICE_ID = UUID(int=1)
-_STUB_MESSAGE_ID = UUID(int=2)
+from nso_server.repository import RelayRepository, RepositoryError
 
-
-def health() -> dict[str, str]:
-    return {"status": "ok"}
-
-
-def register_device() -> DeviceRegistered:
-    return DeviceRegistered(status="registered", device_id=_STUB_DEVICE_ID)
+_ERRORS = {
+    RepositoryError.DUPLICATE_USER: ErrorCode.DUPLICATE_USER,
+    RepositoryError.UNKNOWN_USER: ErrorCode.UNKNOWN_USER,
+    RepositoryError.UNKNOWN_DEVICE: ErrorCode.UNKNOWN_DEVICE,
+    RepositoryError.DEVICE_MISMATCH: ErrorCode.DEVICE_MISMATCH,
+    RepositoryError.MAILBOX_FULL: ErrorCode.MAILBOX_FULL,
+}
 
 
-def claim_bundle(user_id: str) -> BundleResponse:
-    return BundleResponse(
-        user_id=user_id,
-        device_id=_STUB_DEVICE_ID,
-        identity_key=b"I" * 32,
-        signing_key=b"S" * 32,
-        signed_pre_key=SignedPreKey(key_id=1, public_key=b"P" * 32, signature=b"X" * 64),
-        one_time_pre_key=PublicPreKey(key_id=2, public_key=b"O" * 32),
-    )
+@dataclass(frozen=True, slots=True)
+class Relay:
+    repository: RelayRepository
+    logger: logging.Logger
 
+    def register_device(self, request: RegisterDevice) -> Result[DeviceRegistered, ErrorCode]:
+        result = self.repository.register_device(request)
+        if result.is_err:
+            return Err(_ERRORS[result.unwrap_err()])
+        self.logger.info(RelayEvent("device_registered"))
+        return Ok(DeviceRegistered(status="registered", device_id=result.unwrap()))
 
-def enqueue_message() -> MessageQueued:
-    return MessageQueued(status="queued", message_id=_STUB_MESSAGE_ID)
+    def claim_bundle(self, user_id: UserId) -> Result[BundleResponse, ErrorCode]:
+        result = self.repository.claim_bundle(user_id)
+        if result.is_err:
+            return Err(_ERRORS[result.unwrap_err()])
+        claim = result.unwrap()
+        self.logger.info(RelayEvent("bundle_claimed"))
+        return Ok(
+            BundleResponse(
+                user_id=claim.bundle.user_id,
+                device_id=claim.device_id,
+                identity_key=claim.bundle.identity_key,
+                signing_key=claim.bundle.signing_key,
+                signed_pre_key=claim.bundle.signed_pre_key,
+                one_time_pre_key=claim.one_time_pre_key,
+            )
+        )
 
+    def enqueue_message(self, envelope: MessageEnvelope) -> Result[MessageQueued, ErrorCode]:
+        result = self.repository.enqueue_message(envelope)
+        if result.is_err:
+            return Err(_ERRORS[result.unwrap_err()])
+        message_id = result.unwrap()
+        self.logger.info(
+            RelayEvent("message_queued", message_id=message_id, byte_count=len(envelope.payload))
+        )
+        return Ok(MessageQueued(status="queued", message_id=message_id))
 
-def drain_messages(user_id: str) -> DrainResponse:
-    return DrainResponse(messages=())
+    def drain_messages(self, user_id: UserId) -> Result[DrainResponse, ErrorCode]:
+        result = self.repository.drain_messages(user_id)
+        if result.is_err:
+            return Err(_ERRORS[result.unwrap_err()])
+        messages = result.unwrap()
+        self.logger.info(RelayEvent("mailbox_drained", message_count=len(messages)))
+        return Ok(DrainResponse(messages=messages))

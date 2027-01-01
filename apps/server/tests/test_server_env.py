@@ -5,7 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from nso_server.main import app, main
+from flask import Flask
+from nso_server.main import main
 from nso_server.startup import config
 
 
@@ -26,11 +27,11 @@ def test_workspace_server_only() -> None:
     directory.mkdir(parents=True)
     sample = Path(__file__).resolve().parents[1] / ".env.example"
     (directory / ".env").write_bytes(sample.read_bytes())
-    with patch.object(app, "run") as run:
+    with patch.object(Flask, "run") as run:
         main([])
     run.assert_called_once_with(host="127.0.0.1", port=8000, debug=False, load_dotenv=False)
     (directory / ".env").rename(".env")
-    with patch.object(app, "run") as run, pytest.raises(SystemExit) as exit_info:
+    with patch.object(Flask, "run") as run, pytest.raises(SystemExit) as exit_info:
         main([])
     assert "NSO_SERVER_ENV" in str(exit_info.value)
     run.assert_not_called()
@@ -38,7 +39,7 @@ def test_workspace_server_only() -> None:
 
 @pytest.mark.parametrize("flag", ["-h", "--help", "--unknown"])
 def test_args_before_config(flag: str) -> None:
-    with patch.object(app, "run") as run, pytest.raises(SystemExit) as exit_info:
+    with patch.object(Flask, "run") as run, pytest.raises(SystemExit) as exit_info:
         main([flag])
     assert exit_info.value.code == (2 if flag == "--unknown" else 0)
     assert config._LOGGER.handlers == []
@@ -48,14 +49,14 @@ def test_args_before_config(flag: str) -> None:
 @pytest.mark.parametrize("data", [b"NSO_SERVER_ENV=../prod", b"\xff", b"NSO_SERVER_ENV="])
 def test_bad_selector(data: bytes) -> None:
     Path(".env").write_bytes(data)
-    with patch.object(app, "run") as run, pytest.raises(SystemExit):
+    with patch.object(Flask, "run") as run, pytest.raises(SystemExit):
         main([])
     run.assert_not_called()
 
 
 @pytest.mark.parametrize("flag", ["--host", "--port", "--log-level", "--profile", "--en"])
 def test_no_other_flags(flag: str) -> None:
-    with patch.object(app, "run") as run, pytest.raises(SystemExit) as error:
+    with patch.object(Flask, "run") as run, pytest.raises(SystemExit) as error:
         main([flag, "dev"])
     run.assert_not_called()
     assert error.value.code == 2
@@ -63,13 +64,13 @@ def test_no_other_flags(flag: str) -> None:
 
 @pytest.mark.parametrize("profile", ["dev", "prod"])
 def test_flag_alone_selects_profile(profile: str) -> None:
-    with patch.object(app, "run") as run:
+    with patch.object(Flask, "run") as run:
         main(["--env", profile])
     run.assert_called_once_with(host="127.0.0.1", port=8000, debug=False, load_dotenv=False)
 
 
 def test_invalid_profile_flag() -> None:
-    with patch.object(app, "run") as run, pytest.raises(SystemExit) as error:
+    with patch.object(Flask, "run") as run, pytest.raises(SystemExit) as error:
         main(["--env", "staging"])
     assert error.value.code == 2
     run.assert_not_called()
@@ -79,7 +80,7 @@ def test_version_flag_without_configuration(capsys: pytest.CaptureFixture[str]) 
     from importlib.metadata import version
 
     Path(".env").write_text("NSO_SERVER_ENV=invalid")
-    with patch.object(app, "run") as run, pytest.raises(SystemExit) as error:
+    with patch.object(Flask, "run") as run, pytest.raises(SystemExit) as error:
         main(["--version"])
     assert error.value.code == 0
     assert capsys.readouterr().out.strip() == version("nso-server")
@@ -94,12 +95,13 @@ def test_only_public_settings_printed(
     from nso_server.startup.config import VERSION
 
     monkeypatch.setenv("NSO_SERVER_SECRET", "private-marker")
-    with patch.object(app, "run"):
+    with patch.object(Flask, "run"):
         main(["--env", profile])
     output = capsys.readouterr()
     assert output.out == ""
     assert json.loads(output.err)["message"] == (
-        f"nso-server {VERSION} | env={profile} host=127.0.0.1 port=8000 log_level={level}"
+        f"nso-server {VERSION} | env={profile} host=127.0.0.1 port=8000 log_level={level} "
+        "max_mailbox_size=1000"
     )
     assert "private-marker" not in output.err
 
@@ -112,7 +114,7 @@ def test_invalid_profile_does_not_start(
 
     (tmp_path / "prod.toml").write_text(contents)
     monkeypatch.setattr(config, "PROFILE_DIR", tmp_path)
-    with patch.object(app, "run") as run, pytest.raises(SystemExit) as error:
+    with patch.object(Flask, "run") as run, pytest.raises(SystemExit) as error:
         main(["--env", "prod"])
     run.assert_not_called()
     assert "private-marker" not in str(error.value)

@@ -147,6 +147,7 @@ def test_device_address_is_required(envelope: dict[str, str]) -> None:
         ("route_not_found", 404),
         ("method_not_allowed", 405),
         ("duplicate_user", 409),
+        ("mailbox_full", 409),
         ("device_mismatch", 409),
         ("unsupported_media_type", 415),
     ],

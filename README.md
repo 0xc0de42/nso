@@ -4,11 +4,10 @@ The goal is a conversation between two clients through one relay. Each client
 owns its private keys and session state. The relay needs only public bundles,
 delivery addresses and encrypted envelopes.
 
-**Current status.** The in-memory repository can deliver a synthetic message
-from Alice to Bob and a reply from Bob to Alice. The [runnable example](#run-the-repository-conversation)
-uses two small test clients in one Python process. The Flask routes still call
-stateless stubs, and the installed client CLI only supports startup and version
-checks. **A conversation between two CLI processes is not yet available.**
+**Current status.** The Flask relay supports registration, bundle claims,
+enqueueing and manual drains. The [HTTP example](#run-the-http-conversation)
+uses two small test clients in one Python process against a separate server.
+The installed client CLI only supports startup and version checks.
 Neither encryption mode implements a secure session. Use only synthetic data.
 
 [Process and design](#process-and-design) · [Known gaps](#known-gaps-and-limitations) · [Configuration](#profiles) · [Tests](#development)
@@ -28,22 +27,63 @@ cp apps/server/.env.example apps/server/.env
 On an existing checkout, preserve your local files and add any missing
 [profile settings](#profiles) instead of copying over them.
 
-## Run the repository conversation
+## Run the applications separately
 
-Run the entire block from the same directory. It calls the repository directly
-and needs no running Flask process. Each test client registers a synthetic bundle
-with one one-time key so the example can also demonstrate exhaustion.
-The example uses `unwrap()` to fail immediately on an unexpected result.
+In terminal 1, start the Flask development server. If port 8000 is busy,
+choose a free port in `apps/server/dev.toml` and update both URLs below.
+
+```sh
+uv run --locked --package nso-server nso-server --env dev
+```
+
+The application logger writes the public settings of the selected profile to
+stderr at INFO level.
+
+```text
+{"timestamp":"2027-01-01T12:00:00+00:00","level":"INFO","logger":"nso.server","message":"nso-server 0.1.0 | env=dev host=127.0.0.1 port=8000 log_level=DEBUG max_mailbox_size=1000"}
+```
+
+In terminal 2, check the relay and client. The health check should return
+`{"status":"ok"}`. Keep the server running for the example.
+
+```sh
+curl http://127.0.0.1:8000/health
+uv run --locked --package nso-server nso-server --version
+uv run --locked --package nso-client nso-client --version
+uv run --locked --package nso-client nso-client --env dev version
+```
+
+The existing client `version` command validates the selected configuration
+without contacting the relay. The `--version` flag prints the installed
+package version directly.
+
+## Run the HTTP conversation
+
+Run this block in terminal 2 against a fresh local dev relay. Restart the
+server before repeating the demo because registrations persist for its
+lifetime and registering the same name again returns 409. Each test client
+uploads one synthetic one-time key to demonstrate exhaustion.
 
 ```sh
 uv run --locked --all-packages python - <<'PY'
+from http import HTTPMethod
 from uuid import uuid4
 
 from nso_contracts.requests import MessageEnvelope, RegisterDevice
 from nso_contracts.shared import PublicPreKey, SignedPreKey
-from nso_server.repository import InMemoryRelayRepository
+from nso_contracts.responses import BundleResponse, DeviceRegistered, DrainResponse, MessageQueued
+from nso_http import HttpPolicy, HttpRequest, HttpxClient
 
-relay = InMemoryRelayRepository()
+base = "http://127.0.0.1:8000/v1"
+
+
+def post(path, response_type, body=None):
+    request = HttpRequest(
+        HTTPMethod.POST, base + path,
+        headers=(("Content-Type", "application/json"),) if body else (),
+        body=body.model_dump_json().encode() if body else b"",
+    )
+    return response_type.model_validate_json(http.send(request).unwrap().body)
 
 
 class DemoClient:
@@ -58,10 +98,10 @@ class DemoClient:
             ),
             one_time_pre_keys=(PublicPreKey(key_id=2, public_key=bytes([seed + 3]) * 32),),
         )
-        self.device_id = relay.register_device(bundle).unwrap().device_id
+        self.device_id = post("/devices", DeviceRegistered, bundle).device_id
 
     def send(self, recipient, text):
-        peer = relay.claim_bundle(recipient).unwrap()
+        peer = post(f"/bundles/{recipient}/claim", BundleResponse)
         message = MessageEnvelope(
             message_id=uuid4(),
             sender_id=self.name,
@@ -69,27 +109,28 @@ class DemoClient:
             recipient_device_id=peer.device_id,
             payload=text.encode(),
         )
-        receipt = relay.enqueue_message(message).unwrap()
+        receipt = post("/messages", MessageQueued, message)
         assert receipt.message_id == message.message_id
 
     def recv(self):
-        batch = relay.drain_messages(self.name).unwrap()
+        batch = post(f"/messages/{self.name}/drain", DrainResponse)
         for message in batch.messages:
             assert message.recipient_device_id == self.device_id
             print(f"{message.sender_id} → {self.name}: {message.payload.decode()}")
         return batch.messages
 
 
-alice = DemoClient("alice", 10)
-bob = DemoClient("bob", 20)
-alice.send("bob", "Hello Bob!")
-first = bob.recv()
-assert len(first) == 1 and first[0].payload == b"Hello Bob!"
-assert bob.recv() == ()
-bob.send("alice", "Hello Alice!")
-reply = alice.recv()
-assert len(reply) == 1 and reply[0].payload == b"Hello Alice!"
-assert relay.claim_bundle("bob").unwrap().one_time_pre_key is None
+with HttpxClient(HttpPolicy(timeout_seconds=10, max_response_bytes=1000000)) as http:
+    alice = DemoClient("alice", 10)
+    bob = DemoClient("bob", 20)
+    alice.send("bob", "Hello Bob!")
+    first = bob.recv()
+    assert len(first) == 1 and first[0].payload == b"Hello Bob!"
+    assert bob.recv() == ()
+    bob.send("alice", "Hello Alice!")
+    reply = alice.recv()
+    assert len(reply) == 1 and reply[0].payload == b"Hello Alice!"
+    assert post("/bundles/bob/claim", BundleResponse).one_time_pre_key is None
 PY
 ```
 
@@ -103,36 +144,6 @@ bob → alice: Hello Alice!
 Bob's second receive is empty. The final claim still returns Bob's device and
 reusable public keys, with `one_time_pre_key` set to `None` (JSON `null`).
 The example uses one key per device so this happens after a single claim.
-
-## Run the applications separately
-
-In terminal 1, start the Flask development server. If port 8000 is busy,
-choose a free port in `apps/server/dev.toml` and use it in the health check below.
-
-```sh
-uv run --locked --package nso-server nso-server --env dev
-```
-
-The application logger writes the public settings of the selected profile to
-stderr at INFO level.
-
-```text
-{"timestamp":"2027-01-01T12:00:00+00:00","level":"INFO","logger":"nso.server","message":"nso-server 0.1.0 | env=dev host=127.0.0.1 port=8000 log_level=DEBUG"}
-```
-
-In terminal 2, check the relay and client. The health check should return
-`{"status":"ok"}`. Stop the server with Ctrl+C when finished.
-
-```sh
-curl http://127.0.0.1:8000/health
-uv run --locked --package nso-server nso-server --version
-uv run --locked --package nso-client nso-client --version
-uv run --locked --package nso-client nso-client --env dev version
-```
-
-The existing client `version` command validates the selected configuration
-without contacting the relay. The `--version` flag prints the installed
-package version directly.
 
 ## Process and design
 
@@ -202,10 +213,10 @@ pre-key for every message.
   and peer sessions across commands. The [encryption interface](packages/protocol/src/nso_protocol/encryption.py)
   belongs on the client so the relay never needs private keys or session secrets.
 - **Server.** [Flask routes](apps/server/src/nso_server/routes.py) handle HTTP
-  status codes and serialization. They currently call [fixture operations](apps/server/src/nso_server/relay.py).
-  The repository accepts validated models and returns typed `Result` values.
-  Sharing one repository per Flask app will preserve state between requests
-  while keeping tests isolated.
+  status codes, input validation and serialization. The [relay service](apps/server/src/nso_server/relay.py)
+  converts repository results into public responses and logs successful
+  operations using only event names, message IDs and counts. The [app factory](apps/server/src/nso_server/main.py)
+  receives a repository and logger. Each server run has its own in-memory state.
 - **Storage.** The [in-memory adapter](apps/server/src/nso_server/repository/memory.py)
   keeps reusable public fields frozen. A deque lets each claim remove the
   first key efficiently. A list fits the mailbox because sends append and a
@@ -222,10 +233,8 @@ pre-key for every message.
 ## Known gaps and limitations
 
 - **Application integration.** The CLI has no register, send or receive
-  commands yet. The HTTP stubs ignore registration and enqueue bodies, return
-  fixed receipts and always drain an empty mailbox. The remaining integration
-  work includes validating requests, connecting Flask to the repository and
-  exercising two independent client processes against the running server.
+  commands yet. The demo uses the shared HTTP transport directly. Two
+  independent client processes still need their own command loops.
 - **Encryption.** The sample bytes have no cryptographic meaning. Base64 is
   reversible. Real key generation, signature verification, initial secret
   derivation, separate sending and receiving chains, authenticated message
@@ -262,9 +271,8 @@ respect the profile's log level; message events are INFO events.
 The relay shares logging infrastructure but has no plaintext logging mode.
 Never pass keys, credentials, session secrets or message bodies to ordinary
 logger calls. Plain content logging is for synthetic debugging fixtures.
-Message exchange remains unimplemented; this API is ready for those call sites
-and does not itself send or receive messages. Structured output alone is not
-a guarantee of production security.
+The HTTP example prints received synthetic text directly. The installed CLI
+will use the client message logger when it supports sending and receiving.
 
 ## Profiles
 
@@ -285,6 +293,11 @@ loopback on port 8000. The client pre-key batch size is supplied separately
 through the environment. Other profile settings cannot be overridden through
 CLI flags or `.env`. Deployment secrets belong in the gitignored `.env` when needed.
 Missing or malformed profiles stop startup without falling back to another file.
+
+Each server profile requires a positive integer `max_mailbox_size`. Both set
+it to 1000 queued envelopes per device. Once full, enqueue returns HTTP 409
+with `mailbox_full` until the recipient drains the mailbox. This counts
+messages, not bytes. The relay imposes no separate pre-key batch limit.
 
 The client requires a positive integer `NSO_CLIENT_PREKEY_BATCH_SIZE`.
 The process environment takes precedence over `apps/client/.env` (or the
