@@ -80,7 +80,9 @@ Use the same separation of responsibilities for the client and server.
 - Let `startup/config.py` provide the application logger alongside validated
   settings in a frozen, slotted runtime configuration. Initialize logging only
   after validation, use the profile's log level, and reuse handlers on repeated
-  initialization. The logger remains a mutable resource. Keep help and version
+  initialization. Configure logging only during startup, before worker threads
+  begin. Workers use the configured logger; concurrent setup and live
+  reconfiguration are unsupported. The logger remains a mutable resource. Keep help and version
   flags free of logging setup, leave root logging untouched, and log only
   explicitly approved public configuration fields.
 

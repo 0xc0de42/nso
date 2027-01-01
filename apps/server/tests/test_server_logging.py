@@ -63,14 +63,3 @@ def test_failed_reload_preserves_existing_logger(
     assert runtime.logger.handlers == handlers
     assert runtime.logger.level == logging.DEBUG
     assert runtime.settings.environment.value == "dev"
-
-
-def test_concurrent_initialization_reuses_one_handler() -> None:
-    from concurrent.futures import ThreadPoolExecutor
-
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        futures = [executor.submit(config.load_runtime_config, ["--env", "dev"]) for _ in range(8)]
-        runtimes = [future.result() for future in futures]
-
-    assert all(runtime.logger is runtimes[0].logger for runtime in runtimes)
-    assert len(runtimes[0].logger.handlers) == 1

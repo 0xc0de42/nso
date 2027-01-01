@@ -40,8 +40,10 @@ package version directly.
 
 Each application uses one named logger per process, supplied by its runtime
 configuration alongside immutable settings. The selected TOML profile controls
-the log level. Repeated initialization reuses the logger and handler and applies
-the latest validated level. Help and version flags do not initialize logging. The shared `nso-logging` package handles setup
+the log level. Configure logging during startup before starting worker threads.
+Repeated sequential setup reuses the logger and handler and applies the latest
+validated level. Concurrent setup and reconfiguration during worker execution
+are unsupported. Help and version flags do not initialize logging. The shared `nso-logging` package handles setup
 and emits single-line JSON to stderr with UTC timestamps, severity and app name.
 
 Client code uses `runtime.messages.sent(message_id, payload)` and

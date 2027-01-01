@@ -5,11 +5,8 @@ import logging
 from base64 import b64encode
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from threading import Lock
 from typing import Literal, Optional
 from uuid import UUID
-
-_SETUP_LOCK = Lock()
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,14 +43,17 @@ class JsonFormatter(logging.Formatter):
 
 
 def configure_logger(logger: logging.Logger, level: str) -> logging.Logger:
-    """Initialize an app-owned logger once, then update its validated level."""
-    with _SETUP_LOCK:
-        logger.setLevel(level)
-        if not logger.handlers:
-            handler = logging.StreamHandler()
-            handler.setFormatter(JsonFormatter())
-            logger.addHandler(handler)
-        logger.propagate = False
+    """Configure during startup, before workers begin using the logger.
+
+    Sequential calls reuse the handler and update the level. Concurrent setup
+    and reconfiguration while workers are running are unsupported.
+    """
+    logger.setLevel(level)
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(JsonFormatter())
+        logger.addHandler(handler)
+    logger.propagate = False
     return logger
 
 
