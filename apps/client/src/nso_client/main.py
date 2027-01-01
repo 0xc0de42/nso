@@ -25,7 +25,11 @@ def main() -> None:
             f"{error['loc'][0] if error['loc'] else 'profile'}: {error['msg']}"
             for error in exc.errors(include_input=False)
         ]
-        typer.echo("Check NSO_CLIENT_ENV and the client profile\n" + "\n".join(errors), err=True)
+        typer.echo(
+            "Check NSO_CLIENT_ENV, NSO_CLIENT_PREKEY_BATCH_SIZE and the client profile\n"
+            + "\n".join(errors),
+            err=True,
+        )
         raise SystemExit(2) from None
     except (OSError, UnicodeError, tomllib.TOMLDecodeError, SettingsError):
         typer.echo("Could not read client configuration", err=True)

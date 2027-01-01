@@ -11,6 +11,7 @@ from pydantic import ValidationError
 def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("NSO_CLIENT_ENV", raising=False)
+    monkeypatch.setenv("NSO_CLIENT_PREKEY_BATCH_SIZE", "1000")
 
 
 def test_client_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -89,4 +90,43 @@ def test_invalid_profile_stops_startup(
 def test_missing_profile_is_explicit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "PROFILE_DIR", tmp_path)
     with pytest.raises(FileNotFoundError):
+        config.load_config()
+
+
+@pytest.mark.parametrize("profile", [Profile.DEV, Profile.PROD])
+def test_batch_env_precedence(profile: Profile, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("NSO_CLIENT_PREKEY_BATCH_SIZE")
+    Path(".env").write_text("NSO_CLIENT_PREKEY_BATCH_SIZE=1000")
+    assert config.load_config(profile).prekey_batch_size == 1000
+    monkeypatch.setenv("NSO_CLIENT_PREKEY_BATCH_SIZE", "23")
+    assert config.load_config(profile).prekey_batch_size == 23
+
+
+@pytest.mark.parametrize("value", ["", "0", "-1", "1.5", "invalid", "true"])
+@pytest.mark.parametrize("source", ["process", "file"])
+def test_invalid_batch_never_falls_back(
+    value: str, source: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if source == "process":
+        Path(".env").write_text("NSO_CLIENT_PREKEY_BATCH_SIZE=1000")
+        monkeypatch.setenv("NSO_CLIENT_PREKEY_BATCH_SIZE", value)
+    else:
+        monkeypatch.delenv("NSO_CLIENT_PREKEY_BATCH_SIZE")
+        Path(".env").write_text(f"NSO_CLIENT_PREKEY_BATCH_SIZE={value}")
+    with pytest.raises(ValidationError):
+        config.load_config()
+
+
+def test_batch_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("NSO_CLIENT_PREKEY_BATCH_SIZE")
+    with pytest.raises(ValidationError) as error:
+        config.load_config()
+    assert any(item["loc"] == ("prekey_batch_size",) for item in error.value.errors())
+
+
+def test_batch_in_toml_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    contents = (config.PROFILE_DIR / "prod.toml").read_text()
+    (tmp_path / "prod.toml").write_text(contents + "\nprekey_batch_size=7\n")
+    monkeypatch.setattr(config, "PROFILE_DIR", tmp_path)
+    with pytest.raises(ValidationError):
         config.load_config()

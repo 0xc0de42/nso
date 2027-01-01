@@ -12,6 +12,7 @@ from pydantic import ValidationError
 @pytest.fixture(autouse=True)
 def isolated_logger(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NSO_CLIENT_PREKEY_BATCH_SIZE", "1000")
     logger = logging.Logger("nso.client")
     monkeypatch.setattr(config, "_LOGGER", logger)
     yield
@@ -84,3 +85,10 @@ def test_encrypted_dev_profile_never_logs_content(
     assert "content" not in json.loads(output)
     assert "content_base64" not in json.loads(output)
     assert "private-content-marker" not in output
+
+
+def test_invalid_batch_does_not_initialize_logger(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NSO_CLIENT_PREKEY_BATCH_SIZE", "0")
+    with pytest.raises(ValidationError):
+        config.load_runtime_config()
+    assert config._LOGGER.handlers == []

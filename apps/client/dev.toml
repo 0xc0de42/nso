@@ -1,5 +1,4 @@
 log_level = "DEBUG"
 server_url = "http://127.0.0.1:8000"
 timeout_seconds = 10
-prekey_batch_size = 10
 encryption_mode = "PLAIN"

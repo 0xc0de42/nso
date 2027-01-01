@@ -25,6 +25,10 @@ stderr at INFO level.
 {"timestamp":"2027-01-01T12:00:00+00:00","level":"INFO","logger":"nso.server","message":"nso-server 0.1.0 | env=dev host=127.0.0.1 port=8000 log_level=DEBUG"}
 ```
 
+Before running client commands that load configuration, copy
+`apps/client/.env.example` to `apps/client/.env` if it does not exist. For an
+existing file, add `NSO_CLIENT_PREKEY_BATCH_SIZE=1000`.
+
 In another terminal, check the relay and client.
 
 ```sh
@@ -76,9 +80,26 @@ From an application directory or standalone installation, place the selector in
 `.env` in the working directory. Each app stores nonsecret settings in its
 root `dev.toml` and `prod.toml`. Its `startup/config.py` selects and validates
 the complete profile. Installed wheels include both files. Both profiles use
-loopback on port 8000. No individual setting can be overridden through CLI flags
-or `.env`. Deployment secrets belong in the gitignored `.env` when needed.
+loopback on port 8000. The client pre-key batch size is supplied separately
+through the environment. Other profile settings cannot be overridden through
+CLI flags or `.env`. Deployment secrets belong in the gitignored `.env` when needed.
 Missing or malformed profiles stop startup without falling back to another file.
+
+The client requires a positive integer `NSO_CLIENT_PREKEY_BATCH_SIZE`.
+The process environment takes precedence over `apps/client/.env` (or the
+working-directory `.env` when running outside the workspace). The example
+file starts at `1000`; this is an explicit setting, with no code default.
+
+```dotenv
+NSO_CLIENT_ENV=dev
+NSO_CLIENT_PREKEY_BATCH_SIZE=1000
+```
+
+Missing, empty, zero, negative or non-integer values stop client startup.
+Remove `prekey_batch_size` from any older TOML profiles. The setting applies
+to both dev and prod, and is preserved when `--env` selects a profile. Help
+and `--version` still work without it. Key generation is not implemented yet;
+this change supplies the validated batch size for that future operation.
 
 | Profile | Logging | Client encryption mode |
 | --- | --- | --- |
@@ -153,6 +174,9 @@ uv run --all-packages pytest
 - Add server-side rate limiting for pre-key bundle claims to reduce malicious
   depletion of another user's one-time pre-keys. Consider limits per requester
   and target user, and reject rate-limited claims before consuming a pre-key.
+- Add one-time pre-key replenishment when needed. For the initial implementation,
+  use the configured initial batch without automatic replenishment or adaptive
+  batch sizing.
 
 ## References
 
