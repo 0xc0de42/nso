@@ -22,6 +22,9 @@ uv run --package nso-client nso-client version
 
 ## Development
 
+Install the local Ruff and mypy Git hooks with
+`uv run --locked --all-packages pre-commit install`.
+
 ```sh
 uv run --all-packages ruff check .
 uv run --all-packages ruff format --check .
