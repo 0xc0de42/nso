@@ -7,6 +7,7 @@ members = [
     "nso",
     "nso-client",
     "nso-contracts",
+    "nso-http",
     "nso-logging",
     "nso-protocol",
     "nso-server",
@@ -598,6 +599,21 @@ requires-dist = [
     { name = "option", specifier = ">=2.1.0,<3" },
     { name = "pydantic", specifier = ">=2" },
     { name = "typing-extensions", specifier = ">=4.10" },
+]
+
+[[package]]
+name = "nso-http"
+version = "0.1.0"
+source = { editable = "packages/http" }
+dependencies = [
+    { name = "httpx" },
+    { name = "option" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "option", specifier = ">=2.1.0,<3" },
 ]
 
 [[package]]

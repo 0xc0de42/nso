@@ -20,7 +20,7 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["apps/client", "apps/server", "packages/contracts", "packages/protocol", "packages/logging"]
+members = ["apps/client", "apps/server", "packages/contracts", "packages/protocol", "packages/logging", "packages/http"]
 
 [tool.ruff]
 target-version = "py312"
@@ -38,5 +38,5 @@ strict = true
 files = ["apps", "packages", "tests"]
 
 [tool.pytest.ini_options]
-testpaths = ["apps/client/tests", "apps/server/tests", "packages/contracts/tests", "packages/protocol/tests", "packages/logging/tests", "tests/e2e"]
+testpaths = ["apps/client/tests", "apps/server/tests", "packages/contracts/tests", "packages/protocol/tests", "packages/logging/tests", "packages/http/tests", "tests/e2e"]
 addopts = "-ra --strict-config --strict-markers"

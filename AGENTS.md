@@ -95,8 +95,11 @@ Use the same separation of responsibilities for the client and server.
 
 ## Error handling
 
-- Only `main.py` may use `try/except` in application code or decide to terminate
-  the process. Catch specific exceptions and keep the protected operation small.
+- Only `main.py` may decide to terminate the process or catch exceptions in
+  application code. The shared `nso-http` adapter may catch specific transport
+  and JSON-decoding exceptions solely to return typed `Err` values. It must
+  not log or exit. Keep each protected operation small and allow unexpected
+  programming errors to propagate.
 - In other modules, represent expected failures with `Result[T, E]`. Return
   `Ok(value)` on success or `Err(error)` with a concrete error type on failure.
   Propagate errors until the caller can handle them.

@@ -1,0 +1,9 @@
+[project]
+name = "nso-http"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["httpx>=0.28,<1", "option>=2.1.0,<3"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"

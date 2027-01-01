@@ -139,7 +139,20 @@ uv run --all-packages pytest
 - `packages/protocol`: client-side cryptographic state and protocol logic.
 - `packages/contracts`: shared public wire representations only.
 - `packages/logging`: shared logger setup, JSON formatting and client message-log policy.
+- [`packages/http`](packages/http/README.md): typed synchronous HTTP transport,
+  explicit errors, timeout and response-size policy, and JSON decoding.
 - `tests/e2e`: cross-component tests.
+
+## Future tasks
+
+- Add async HTTP support for automatic polling while the user types or sends
+  messages, with coordinated session updates and clean task cancellation.
+- Add WebSocket support for server-pushed message delivery. Keep these transport
+  improvements optional; synchronous HTTP with explicit receiving satisfies
+  the current exercise.
+- Add server-side rate limiting for pre-key bundle claims to reduce malicious
+  depletion of another user's one-time pre-keys. Consider limits per requester
+  and target user, and reject rate-limited claims before consuming a pre-key.
 
 ## References
 
