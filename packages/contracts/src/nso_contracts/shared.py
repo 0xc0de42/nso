@@ -1,7 +1,7 @@
 """Public values shared by requests and responses."""
 
-import re
 from base64 import b64decode, b64encode
+from string import ascii_letters, digits
 from typing import Annotated
 from uuid import UUID
 
@@ -15,6 +15,8 @@ from pydantic import (
     StrictBytes,
 )
 
+_USER_ID_CHARS = frozenset(ascii_letters + digits + "_-")
+
 
 class WireModel(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
@@ -22,7 +24,7 @@ class WireModel(BaseModel):
 
 def is_valid_user_id(value: str) -> bool:
     """Accept a case-sensitive identifier that fits in one URL path segment."""
-    return re.fullmatch(r"[A-Za-z0-9_-]+", value) is not None
+    return bool(value) and all(char in _USER_ID_CHARS for char in value)
 
 
 def _validate_user_id(value: str) -> str:

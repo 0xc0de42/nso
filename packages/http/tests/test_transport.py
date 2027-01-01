@@ -137,9 +137,10 @@ def test_unexpected_programming_error_propagates() -> None:
 
     with (
         HttpxClient(HttpPolicy(1, 100), transport=httpx.MockTransport(broken)) as client,
-        pytest.raises(RuntimeError, match="programming error"),
+        pytest.raises(RuntimeError) as error,
     ):
         client.send(HttpRequest(HTTPMethod.GET, "http://relay"))
+    assert str(error.value) == "programming error"
 
 
 def test_decoded_compressed_body_obeys_limit() -> None:

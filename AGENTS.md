@@ -20,6 +20,9 @@
 
 - Validate at boundaries. Convert incoming JSON, TOML and environment values
   into validated types before passing them to domain operations.
+- Avoid regular expressions when possible. Prefer string methods, explicit
+  character sets or a dedicated parser. Use a regex only when it makes the
+  rule clearer and easier to maintain.
 - Make compound operations atomic. Claiming a one-time pre-key and draining a
   mailbox must each complete as one operation, including under concurrent calls.
 - Keep tests isolated. Supply each test's environment, state and fixtures

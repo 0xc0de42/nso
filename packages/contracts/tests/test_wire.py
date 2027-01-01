@@ -71,6 +71,8 @@ def test_claim_requires_explicit_null_when_exhausted(registration: dict[str, obj
         {"user_id": ""},
         {"user_id": " alice"},
         {"user_id": "alice/bob"},
+        {"user_id": "alíce"},
+        {"user_id": "bob\N{FULLWIDTH DIGIT THREE}"},
         {"identity_key": encoded(b"I" * 31)},
         {"signing_key": encoded(b"S" * 33)},
         {"identity_key": "!" + encoded(b"I" * 32)},
