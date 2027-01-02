@@ -6,7 +6,7 @@ delivery addresses and encrypted envelopes.
 
 **Current status.** The Flask relay supports registration, bundle claims,
 enqueueing and manual drains. The [HTTP example](#run-the-http-conversation)
-uses two small test clients in one Python process against a separate server.
+runs two messaging services in one Python process against a separate server.
 The installed client CLI only supports startup and version checks.
 Neither encryption mode implements a secure session. Use only synthetic data.
 
@@ -62,65 +62,29 @@ package version directly.
 
 Run this block in terminal 2 against a fresh local dev relay. Restart the
 server before repeating the demo because registrations persist for its
-lifetime and registering the same name again returns 409. Each test client
-uploads one synthetic one-time key to demonstrate exhaustion.
+lifetime and registering the same name again returns 409. Use synthetic data
+only. The client prints JSON diagnostics to stderr.
 
 ```sh
 uv run --locked --all-packages python - <<'PY'
-from uuid import uuid4
-
-from nso_client.relay_api import open_relay_api
-from nso_client.startup.config import load_config
+from nso_client.startup.config import load_runtime_config
 from nso_client.startup.env import Profile
-from nso_contracts.requests import MessageEnvelope, RegisterDevice
-from nso_contracts.shared import PublicPreKey, SignedPreKey
+from nso_client.startup.messaging import open_messaging
 
+runtime = load_runtime_config(Profile.DEV)
+with open_messaging(runtime) as a, open_messaging(runtime) as b:
+    alice, bob = a.unwrap(), b.unwrap()
+    alice.register("alice").unwrap()
+    bob.register("bob").unwrap()
 
-class DemoClient:
-    def __init__(self, name, seed):
-        self.name = name
-        bundle = RegisterDevice(
-            user_id=name,
-            identity_key=bytes([seed]) * 32,
-            signing_key=bytes([seed + 1]) * 32,
-            signed_pre_key=SignedPreKey(
-                key_id=1, public_key=bytes([seed + 2]) * 32, signature=b"X" * 64
-            ),
-            one_time_pre_keys=(PublicPreKey(key_id=2, public_key=bytes([seed + 3]) * 32),),
-        )
-        self.device_id = api.register_device(bundle).unwrap().device_id
+    alice.send("bob", b"Hello Bob!").unwrap()
+    (first,) = bob.receive().unwrap()
+    print(f"{first.sender_id} → bob: {first.payload.decode()}")
+    assert bob.receive().unwrap() == ()
 
-    def send(self, recipient, text):
-        peer = api.claim_bundle(recipient).unwrap()
-        message = MessageEnvelope(
-            message_id=uuid4(),
-            sender_id=self.name,
-            recipient_id=recipient,
-            recipient_device_id=peer.device_id,
-            payload=text.encode(),
-        )
-        receipt = api.enqueue_message(message).unwrap()
-        assert receipt.message_id == message.message_id
-
-    def recv(self):
-        batch = api.drain_messages(self.name, self.device_id).unwrap()
-        for message in batch.messages:
-            assert message.recipient_device_id == self.device_id
-            print(f"{message.sender_id} → {self.name}: {message.payload.decode()}")
-        return batch.messages
-
-
-with open_relay_api(load_config(profile=Profile.DEV)) as api:
-    alice = DemoClient("alice", 10)
-    bob = DemoClient("bob", 20)
-    alice.send("bob", "Hello Bob!")
-    first = bob.recv()
-    assert len(first) == 1 and first[0].payload == b"Hello Bob!"
-    assert bob.recv() == ()
-    bob.send("alice", "Hello Alice!")
-    reply = alice.recv()
-    assert len(reply) == 1 and reply[0].payload == b"Hello Alice!"
-    assert api.claim_bundle("bob").unwrap().one_time_pre_key is None
+    bob.send("alice", b"Hello Alice!").unwrap()
+    (reply,) = alice.receive().unwrap()
+    print(f"{reply.sender_id} → alice: {reply.payload.decode()}")
 PY
 ```
 
@@ -131,9 +95,16 @@ alice → bob: Hello Bob!
 bob → alice: Hello Alice!
 ```
 
-Bob's second receive is empty. The final claim still returns Bob's device and
-reusable public keys, with `one_time_pre_key` set to `None` (JSON `null`).
-The example uses one key per device so this happens after a single claim.
+Each [messaging service](apps/client/src/nso_client/messaging.py) registers once
+and caches each peer's device UUID after the first successful claim. Subsequent
+sends to that peer consume no additional one-time keys. A claim with an exhausted
+batch still supplies the device address. Plain mode trusts the claimed sender
+and provides no authentication.
+
+The [runtime factory](apps/client/src/nso_client/startup/messaging.py) opens one
+HTTP pool per client and closes it on exit. It accepts only `dev` with `PLAIN`
+and a relay host of `127.0.0.1`, `[::1]` or `localhost`. Encrypted mode returns
+an error before connecting.
 
 ## Process and design
 
@@ -202,8 +173,8 @@ pre-key for every message.
   reuses one HTTP connection pool per context. It checks the expected status,
   claimed user, enqueue receipt and every drained destination. A single wrong
   recipient or device invalidates the entire batch. Manual receiving fits synchronous HTTP and keeps
-  command order explicit. A long-running client will need to own its device
-  and peer sessions across commands. The [encryption interface](packages/protocol/src/nso_protocol/encryption.py)
+  command order explicit. Each service owns its registration
+  and peer addresses for the lifetime of its HTTP pool. The [encryption interface](packages/protocol/src/nso_protocol/encryption.py)
   belongs on the client so the relay never needs private keys or session secrets.
 - **Server.** [Flask routes](apps/server/src/nso_server/routes.py) handle HTTP
   status codes, input validation and serialization. The [relay service](apps/server/src/nso_server/relay.py)
@@ -226,7 +197,7 @@ pre-key for every message.
 ## Known gaps and limitations
 
 - **Application integration.** The CLI has no register, send or receive
-  commands yet. The demo uses the typed relay API. Two
+  commands yet. The demo calls the messaging service directly. Two
   independent client processes still need their own command loops.
 - **Encryption.** The sample bytes have no cryptographic meaning. Base64 is
   reversible. Real key generation, signature verification, initial secret
@@ -284,8 +255,8 @@ respect the profile's log level; message events are INFO events.
 The relay shares logging infrastructure but has no plaintext logging mode.
 Never pass keys, credentials, session secrets or message bodies to ordinary
 logger calls. Plain content logging is for synthetic debugging fixtures.
-The HTTP example prints received synthetic text directly. The installed CLI
-will use the client message logger when it supports sending and receiving.
+The HTTP example prints received synthetic text to stdout. The messaging service
+logs successful sends and complete received batches through the client message logger.
 
 ## Profiles
 
