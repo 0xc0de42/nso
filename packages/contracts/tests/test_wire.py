@@ -42,7 +42,7 @@ def envelope() -> dict[str, str]:
 
 def test_registration_round_trip_and_snapshot(registration: dict[str, object]) -> None:
     request = RegisterDevice.model_validate(registration)
-    assert request.model_dump(mode="json") == registration
+    assert request.model_dump(mode="json") == {**registration, "max_response_bytes": 8388608}
     assert RegisterDevice.model_validate_json(request.model_dump_json()) == request
     assert request.identity_key == b"I" * 32
     assert request.signed_pre_key.signature == b"X" * 64
@@ -77,6 +77,10 @@ def test_claim_requires_explicit_null_when_exhausted(registration: dict[str, obj
         {"signing_key": encoded(b"S" * 33)},
         {"identity_key": "!" + encoded(b"I" * 32)},
         {"private_key": "forbidden"},
+        {"max_response_bytes": 0},
+        {"max_response_bytes": 1023},
+        {"max_response_bytes": "4096"},
+        {"max_response_bytes": True},
         {"one_time_pre_keys": []},
         {"one_time_pre_keys": [{"key_id": 2, "public_key": encoded(b"O" * 32)}] * 2},
         {
@@ -149,6 +153,7 @@ def test_device_address_is_required(envelope: dict[str, str]) -> None:
         ("duplicate_user", 409),
         ("mailbox_full", 409),
         ("device_mismatch", 409),
+        ("message_too_large", 413),
         ("unsupported_media_type", 415),
     ],
 )

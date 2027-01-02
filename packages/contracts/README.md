@@ -17,11 +17,14 @@ and `model_validate_json(...)` to parse a JSON document. Extra fields are invali
 `POST /v1/devices` takes a `RegisterDevice` body. This example uses synthetic
 32-byte public keys and a synthetic 64-byte signature. Key IDs are positive
 integers. The initial batch contains at least one key with distinct IDs across
-the batch.
+the batch. The client also advertises `max_response_bytes` as an integer
+of at least 1024. Omitting it selects 8388608 bytes. The relay keeps this
+limit with the mailbox and excludes it from public bundle claims.
 
 ```json
 {
   "user_id": "alice",
+  "max_response_bytes": 8388608,
   "identity_key": "SUlJSUlJSUlJSUlJSUlJSUlJSUlJSUlJSUlJSUlJSUk=",
   "signing_key": "U1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1M=",
   "signed_pre_key": {
@@ -49,10 +52,9 @@ batch is exhausted, in which case its value is `null`.
 ## Sending and draining
 
 `POST /v1/messages` takes a `MessageEnvelope`. The sender supplies the message
-UUID and the recipient's device UUID from the bundle. The nonempty `payload`
-below decodes to the synthetic text `hello`. Base64 provides no confidentiality.
-Only explicit local `dev` runs in `PLAIN` mode may use synthetic plaintext.
-Encrypted clients put the serialized [client packet](../protocol/src/nso_protocol/encrypted/packet.py)
+UUID and the recipient's device UUID from the bundle. The short `payload` below is an
+opaque placeholder showing the Base64 encoding. Real clients send the
+serialized [encrypted packet](../protocol/src/nso_protocol/encrypted/packet.py)
 in the same field. The relay forwards these bytes without interpreting the
 header, ciphertext or tag. The authenticated sender device ID in the header
 gives the recipient an address for replies without another bundle claim.
@@ -63,7 +65,7 @@ gives the recipient an address for replies without another bundle claim.
   "sender_id": "bob",
   "recipient_id": "alice",
   "recipient_device_id": "00000000-0000-0000-0000-000000000001",
-  "payload": "aGVsbG8="
+  "payload": "AP8A/w=="
 }
 ```
 
@@ -74,8 +76,11 @@ The 202 receipt echoes the sender's message ID.
 ```
 
 `POST /v1/messages/alice/drain` takes no body. Its 200 response contains
-an ordered `messages` array of the same envelopes. An empty inbox returns
-`{"messages":[]}`.
+the oldest envelopes that fit in one compact JSON response, including the
+outer object and separators. The relay retains the remainder in order.
+Repeat the request until the response is `{"messages":[]}`. The relay
+rejects any enqueue that would exceed the recipient's budget even in a
+single-message response.
 
 ## Public errors
 
@@ -92,4 +97,5 @@ Only the code and message appear in the body.
 | 404 | `unknown_user`, `unknown_device`, `route_not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `duplicate_user`, `device_mismatch`, `mailbox_full` |
+| 413 | `message_too_large` |
 | 415 | `unsupported_media_type` |

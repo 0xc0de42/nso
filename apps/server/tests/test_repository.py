@@ -171,3 +171,22 @@ def test_last_mailbox_slot_is_atomic() -> None:
     (queued,) = repo.drain_messages("bob").unwrap()
     assert set(results) == {queued.message_id, RepositoryError.MAILBOX_FULL}
     repo.enqueue_message(message(bob)).unwrap()
+
+
+def test_concurrent_bounded_drains_do_not_overlap(repository: RelayRepository) -> None:
+    repository.register_device(registration("alice")).unwrap()
+    request = registration("bob").model_copy(update={"max_response_bytes": 1024})
+    bob = repository.register_device(request).unwrap()
+    messages = [message(bob).model_copy(update={"payload": bytes(500)}) for _ in range(3)]
+    for item in messages:
+        repository.enqueue_message(item).unwrap()
+    start = Barrier(2, timeout=5)
+
+    def drain(_: int) -> UUID:
+        start.wait()
+        (item,) = repository.drain_messages("bob").unwrap()
+        return item.message_id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert set(pool.map(drain, range(2))) == {item.message_id for item in messages[:2]}
+    assert repository.drain_messages("bob").unwrap() == (messages[2],)

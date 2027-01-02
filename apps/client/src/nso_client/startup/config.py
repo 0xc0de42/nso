@@ -6,6 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Final, Literal, Optional, Self
 
+from nso_contracts.requests import ResponseLimit
 from nso_logging import (
     ApplicationLogger,
     MessageLogger,
@@ -28,7 +29,7 @@ class ProfileSettings(BaseModel):
 
     server_url: AnyHttpUrl
     timeout_seconds: float = Field(gt=0, allow_inf_nan=False)
-    max_response_bytes: int = Field(gt=0, strict=True)
+    max_response_bytes: ResponseLimit
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
     encryption_mode: EncryptionMode
 
@@ -46,12 +47,6 @@ class ClientSettings(ProfileSettings):
     environment: Profile
     prekey_batch_size: int = Field(gt=0)
     identity: Optional[IdentityProfile] = Field(repr=False, exclude=True)
-
-    @model_validator(mode="after")
-    def require_encryption(self) -> Self:
-        if self.environment == Profile.PROD and self.encryption_mode != EncryptionMode.ENCRYPTED:
-            raise ValueError("prod requires encryption_mode=ENCRYPTED")
-        return self
 
 
 _PACKAGE = Path(__file__).resolve().parents[1]
@@ -96,7 +91,5 @@ def load_runtime_config(profile: Optional[Profile] = None) -> RuntimeConfig:
     settings = load_config(profile)
     logger = configure_logger(_LOGGER, settings.log_level)
     silence_http_diagnostics()
-    messages = MessageLogger(
-        logger=logger, include_content=settings.encryption_mode == EncryptionMode.PLAIN
-    )
+    messages = MessageLogger(logger)
     return RuntimeConfig(settings=settings, logger=logger, messages=messages)

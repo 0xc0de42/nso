@@ -121,8 +121,9 @@ def test_batch_from_process_environment(tmp_path: Path) -> None:
     assert result.stdout.strip() == "0.1.0"
 
 
-def test_encrypted_chat_requires_an_identity_before_prompt(tmp_path: Path) -> None:
-    result = run_client(tmp_path, "--env", "prod", "chat", batch_size="1")
+@pytest.mark.parametrize("profile", ["dev", "prod"])
+def test_encrypted_chat_requires_an_identity_before_prompt(tmp_path: Path, profile: str) -> None:
+    result = run_client(tmp_path, "--env", profile, "chat", batch_size="1")
     assert result.returncode == 2
     assert "init-identity" in result.stderr
     assert "nso>" not in result.stdout

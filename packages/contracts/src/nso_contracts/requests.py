@@ -1,10 +1,21 @@
 """JSON request bodies for registration and message enqueueing."""
 
+from typing import Annotated, Final
+
 from pydantic import Field, field_validator
 
 from nso_contracts.shared import MessageEnvelope, PublicBundle, PublicKeyMaterial, PublicPreKey
 
-__all__ = ["MessageEnvelope", "PublicKeyBundle", "RegisterDevice"]
+__all__ = [
+    "DEFAULT_RESPONSE_BYTES",
+    "MessageEnvelope",
+    "PublicKeyBundle",
+    "RegisterDevice",
+    "ResponseLimit",
+]
+
+DEFAULT_RESPONSE_BYTES: Final = 8 * 1024 * 1024
+ResponseLimit = Annotated[int, Field(strict=True, ge=1024)]
 
 
 class PublicKeyBundle(PublicKeyMaterial):
@@ -21,4 +32,6 @@ class PublicKeyBundle(PublicKeyMaterial):
 
 
 class RegisterDevice(PublicKeyBundle, PublicBundle):
-    """A user and the full batch of public keys for their device."""
+    """The response budget belongs to the device and stays out of public bundle claims."""
+
+    max_response_bytes: ResponseLimit = DEFAULT_RESPONSE_BYTES

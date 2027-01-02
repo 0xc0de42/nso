@@ -6,7 +6,7 @@ routing information and authenticated ciphertext through the relay.
 
 **Educational exercise.** Use test data. The clients trust the first public
 keys they see. There is no independent identity verification or mailbox
-authorization. The optional plain demo exposes messages to the relay.
+authorization. Both profiles encrypt every message and log only metadata.
 
 [Quick start](#quick-start) · [Design](#process-and-design) · [Limitations](#known-gaps-and-limitations) · [Documentation](#documentation)
 
@@ -26,7 +26,8 @@ uv run --locked --package nso-client nso-client --env prod init-identity alice b
 
 The two profiles under `apps/client/.env.profiles/` contain **unencrypted
 private keys**. Keep them local and out of archives. Each client runs from
-its own profile directory. Use `--env prod` for the encrypted demo.
+its own profile directory. Both example files select `prod`. The commands
+below select it explicitly so an inherited environment cannot change the demo.
 
 ### Start the relay and clients
 
@@ -74,16 +75,24 @@ in row order. Each client must register the name in its own profile.
 | 11 | | `recv` | `alice: great` |
 | 12 | `quit` | `quit` | Both clients close their HTTP pools |
 
-A receipt confirms queueing. Each `recv` removes all waiting envelopes. The
-prompt treats quotes literally. Ctrl+C or EOF exits. Restart the relay and
+A receipt confirms queueing. Each `recv` takes the oldest messages that fit
+in one response. For a large backlog, repeat `recv` until you see `Inbox empty`.
+The prompt treats quotes literally. Ctrl+C or EOF exits. Restart the relay and
 both clients to repeat the demo with the same names. Reuse the identity
 directories. Each new registration generates fresh pre-keys.
 
 ## Process and design
 
-I built the plain round trip first to check the HTTP contracts and mailbox
-behavior independently of encryption. Then I added client-side key agreement
-and the ratchet. The relay handles the same four operations in both modes.
+I first ran two clients with synthetic messages to check addresses, ordering
+and one-time key consumption in isolation. Once delivery worked, I added
+key agreement and the ratchet, then ran the same conversations through the
+encrypted client. I removed the temporary plaintext path so the development
+profile exercises the same protocol as the demo.
+
+I used five messages in the demo because a single round trip only shows
+that Alice can read Bob's reply. Sending twice in each direction and then
+switching back also checks that consecutive messages advance one chain
+and that Alice can start a new one.
 
 ```mermaid
 flowchart LR
@@ -96,7 +105,13 @@ Claiming a one-time key and draining a mailbox each need to be atomic.
 On the client, a timeout can leave a send in doubt. I keep the current
 session immutable while preparing a message and commit the next state only
 after a matching receipt. If enqueue fails, the client blocks that peer
-to avoid reusing a message key.
+to avoid reusing a message key, even on a definite rejection.
+
+A second problem was the difference between queue capacity and response
+size. In testing, 50 messages of 100,000 bytes each fit the queue, but the
+encoded response exceeded the client's 8 MiB limit. The relay had already
+cleared the queue. Each client now registers its response limit. The relay
+accounts for JSON and Base64 overhead and leaves the rest queued.
 
 To trace the demo in code, start with [send and receive](apps/client/src/nso_client/encrypted.py),
 then follow [session setup and packet handling](packages/protocol/src/nso_protocol/encrypted/session.py)
@@ -107,6 +122,10 @@ The [architecture guide](docs/architecture.md) walks through each turn.
 
 - **Manual delivery.** Each client waits for a `recv` command. There is no
   background polling. A client that exits loses its registration state.
+- **Interrupted requests.** Once a batch leaves the relay, a lost response
+  can still lose those messages. A failed authentication discards the batch
+  and stops the conversations in it. Restart the relay and clients to recover
+  from a stopped conversation.
 - **Trust.** Sessions pin the first identity and device seen for a peer during
   a run. A signature authenticates the pre-key under the supplied signing
   key. The demo has no independent verification of the owner. A malicious
@@ -143,7 +162,7 @@ uv run --locked --all-packages pytest
 | Guide | What it covers |
 | --- | --- |
 | [Architecture and protocol](docs/architecture.md) | Sequence diagram, key lifetimes, X3DH, Double Ratchet and failure handling |
-| [Configuration and logging](docs/configuration.md) | Profiles, identity files, connection limits, plain demo and log visibility |
+| [Configuration and logging](docs/configuration.md) | Profiles, identity files, connection limits and log visibility |
 | [End-to-end tests](docs/testing.md) | Individual scenarios, process isolation, wire checks and development commands |
 | [Future work](docs/future-work.md) | Priorities, tradeoffs and ways to verify improvements |
 | [Relay JSON contracts](packages/contracts/README.md) | Request and response examples, encoding and errors |

@@ -6,10 +6,14 @@ from threading import Lock
 from uuid import UUID, uuid4
 
 from nso_contracts.requests import MessageEnvelope, RegisterDevice
+from nso_contracts.responses import DrainResponse
 from nso_contracts.shared import PublicBundle, PublicPreKey, UserId
 from option import Err, Ok, Result
 
 from nso_server.repository.interface import ClaimedBundle, RepositoryError
+
+# The route uses the same compact JSON encoder. Only commas separate envelopes.
+_EMPTY_DRAIN_BYTES = len(DrainResponse(messages=()).model_dump_json().encode())
 
 
 @dataclass(slots=True, repr=False)
@@ -17,7 +21,8 @@ class _Device:
     device_id: UUID
     bundle: PublicBundle
     remaining: deque[PublicPreKey]
-    mailbox: list[MessageEnvelope] = field(default_factory=list)
+    max_response_bytes: int
+    mailbox: deque[tuple[MessageEnvelope, int]] = field(default_factory=deque)
 
 
 class InMemoryRelayRepository:
@@ -46,7 +51,9 @@ class InMemoryRelayRepository:
             if request.user_id in self._devices:
                 return Err(RepositoryError.DUPLICATE_USER)
             device_id = uuid4()
-            self._devices[request.user_id] = _Device(device_id, bundle, remaining)
+            self._devices[request.user_id] = _Device(
+                device_id, bundle, remaining, request.max_response_bytes
+            )
             self._device_ids.add(device_id)
             return Ok(device_id)
 
@@ -74,10 +81,14 @@ class InMemoryRelayRepository:
                 return Err(RepositoryError.UNKNOWN_DEVICE)
             if envelope.recipient_device_id != recipient.device_id:
                 return Err(RepositoryError.DEVICE_MISMATCH)
+        # Size the immutable envelope once, outside the shared queue lock.
+        size = len(envelope.model_dump_json().encode())
+        if size + _EMPTY_DRAIN_BYTES > recipient.max_response_bytes:
+            return Err(RepositoryError.MESSAGE_TOO_LARGE)
         with self._mailboxes_lock:
             if len(recipient.mailbox) >= self._max_mailbox_size:
                 return Err(RepositoryError.MAILBOX_FULL)
-            recipient.mailbox.append(envelope)
+            recipient.mailbox.append((envelope, size))
         return Ok(envelope.message_id)
 
     def drain_messages(
@@ -87,7 +98,15 @@ class InMemoryRelayRepository:
             device = self._devices.get(user_id)
             if device is None:
                 return Err(RepositoryError.UNKNOWN_USER)
+        remaining = device.max_response_bytes - _EMPTY_DRAIN_BYTES
+        batch: list[MessageEnvelope] = []
         with self._mailboxes_lock:
-            response = tuple(device.mailbox)
-            device.mailbox.clear()
-            return Ok(response)
+            while device.mailbox:
+                envelope, size = device.mailbox[0]
+                cost = size + (1 if batch else 0)
+                if cost > remaining:
+                    break
+                batch.append(envelope)
+                remaining -= cost
+                device.mailbox.popleft()
+        return Ok(tuple(batch))

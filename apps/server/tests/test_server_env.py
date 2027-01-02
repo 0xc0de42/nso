@@ -44,6 +44,8 @@ def test_workspace_server_only() -> None:
     directory.mkdir(parents=True)
     sample = Path(__file__).resolve().parents[1] / ".env.example"
     (directory / ".env").write_bytes(sample.read_bytes())
+    assert config.load_config([]).environment == "prod"
+    (directory / ".env").write_text("NSO_SERVER_ENV=dev")
     assert config.load_config([]).environment == "dev"
     (directory / ".env").rename(".env")
     assert config.load_config([]).environment == "prod"

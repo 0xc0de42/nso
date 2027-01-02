@@ -17,7 +17,15 @@ def check_registration() -> None:
     bundle = request.get_json()
     if (
         set(bundle)
-        != {"user_id", "identity_key", "signing_key", "signed_pre_key", "one_time_pre_keys"}
+        != {
+            "user_id",
+            "identity_key",
+            "signing_key",
+            "signed_pre_key",
+            "one_time_pre_keys",
+            "max_response_bytes",
+        }
+        or bundle["max_response_bytes"] != 1_000_000
         or set(bundle["signed_pre_key"]) != {"key_id", "public_key", "signature"}
         or any(set(key) != {"key_id", "public_key"} for key in bundle["one_time_pre_keys"])
     ):
@@ -37,7 +45,7 @@ def inspect_payload() -> str:
         return "unexpected"
     payload = b64decode(envelope["payload"], validate=True)
     if marker in request.get_data() or marker in payload:
-        return "plain"
+        return "unexpected"
     packet = json.loads(payload)
     if set(packet) != {"header", "ciphertext", "tag"}:
         return "unexpected"

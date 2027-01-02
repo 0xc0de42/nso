@@ -108,10 +108,10 @@ clients together to start fresh.
 
 | HTTP operation | Repository behavior |
 | --- | --- |
-| `POST /v1/devices` | [RegisterDevice](../packages/contracts/src/nso_contracts/requests.py) carries the public identity and signing keys, a signed pre-key, its signature and a batch of one-time public keys. Registration assigns one device UUID per user. A duplicate leaves the original mailbox intact. |
+| `POST /v1/devices` | [RegisterDevice](../packages/contracts/src/nso_contracts/requests.py) carries the public identity and signing keys, a signed pre-key, its signature a batch of one-time public keys and the client's response limit. Registration assigns one device UUID per user. A duplicate leaves the original mailbox intact. |
 | `POST /v1/bundles/<user_id>/claim` | Return the reusable public fields and consume one key. Because a claim changes state, it uses POST. Exhaustion leaves the directory entry available. |
 | `POST /v1/messages` | Check the sender, recipient and destination device. Append the [envelope](../packages/contracts/src/nso_contracts/shared.py) to the recipient's mailbox and echo the sender's message UUID. The receipt confirms queueing only. |
-| `POST /v1/messages/<user_id>/drain` | Return all waiting envelopes in arrival order and clear the mailbox. One manual receive corresponds to one drain. |
+| `POST /v1/messages/<user_id>/drain` | Atomically remove the largest FIFO batch that fits the recipient's response limit. Each manual receive takes one batch. |
 
 ## Why these boundaries
 
@@ -130,8 +130,13 @@ clients together to start fresh.
   receives a repository and logger. Each server run has its own in-memory state.
 - **Storage.** The [in-memory adapter](../apps/server/src/nso_server/repository/memory.py)
   keeps reusable public fields frozen. A deque lets each claim remove the
-  first key efficiently. A list fits the mailbox because sends append and a
-  drain takes the entire batch. Each repository has three locks. One protects
+  first key efficiently. A second deque holds envelopes and their encoded
+  sizes. At enqueue the relay measures each immutable envelope once, outside
+  the mailbox lock. It rejects an envelope that would exceed the registered
+  limit by itself. Under the lock a drain subtracts the wrapper, envelope
+  sizes and separators from the budget and removes only whole messages.
+  The route uses the same compact JSON serialization as the size calculation.
+  Each repository has three locks. One protects
   the device registry, one protects all pre-key queues and one protects all
   mailboxes. Registrations never replace or remove a device, so operations
   release the registry lock before taking a queue lock. A claim can proceed

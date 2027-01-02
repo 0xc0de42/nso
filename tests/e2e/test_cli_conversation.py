@@ -26,7 +26,7 @@ def test_consecutive_sends_and_direction_changes(demo: Demo) -> None:
     bob.receive("alice: A3")
     assert len(set(ids)) == 5
     assert len(demo.claims("bob")) == 1
-    assert len(demo.claims("alice")) == (0 if demo.encrypted else 1)
+    assert len(demo.claims("alice")) == 0
 
 
 def test_five_interleaved_mailboxes(demo: Demo) -> None:
@@ -84,3 +84,16 @@ def test_startup_timeout_reaps_child(demo: Demo) -> None:
         child.read_until(b"never", timeout=0.05)
     child.close()
     assert child.process.poll() is not None
+
+
+def test_large_encrypted_mailbox_keeps_remaining_messages(demo: Demo) -> None:
+    alice, bob = demo.start("alice", "bob")
+    # Each encrypted envelope fits the 1 MB test profile. Two together exceed it.
+    first, second = "a" * 300_000, "b" * 300_000
+    alice.send("bob", first)
+    alice.send("bob", second)
+    bob.receive("alice: " + first)
+    bob.receive("alice: " + second)
+    bob.receive()
+    bob.send("alice", "received both")
+    alice.receive("bob: received both")

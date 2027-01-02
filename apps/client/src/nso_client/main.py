@@ -3,7 +3,6 @@
 import tomllib
 
 import typer
-from nso_protocol.encryption import EncryptionMode
 from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
@@ -31,10 +30,7 @@ def chat(ctx: typer.Context) -> None:
             report_error(result.unwrap_err())
             raise typer.Exit(code=2)
         service = result.unwrap()
-        if runtime.settings.encryption_mode == EncryptionMode.ENCRYPTED:
-            typer.echo("ENCRYPTED chat. Peer identities are unverified on first contact.")
-        else:
-            typer.echo("PLAIN local chat. Synthetic data only. Senders are unverified.")
+        typer.echo("ENCRYPTED chat. Peer identities are unverified on first contact.")
         typer.echo(COMMANDS)
         while True:
             try:

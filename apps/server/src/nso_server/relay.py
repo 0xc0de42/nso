@@ -16,6 +16,7 @@ _ERRORS = {
     RepositoryError.UNKNOWN_USER: ErrorCode.UNKNOWN_USER,
     RepositoryError.UNKNOWN_DEVICE: ErrorCode.UNKNOWN_DEVICE,
     RepositoryError.DEVICE_MISMATCH: ErrorCode.DEVICE_MISMATCH,
+    RepositoryError.MESSAGE_TOO_LARGE: ErrorCode.MESSAGE_TOO_LARGE,
     RepositoryError.MAILBOX_FULL: ErrorCode.MAILBOX_FULL,
 }
 

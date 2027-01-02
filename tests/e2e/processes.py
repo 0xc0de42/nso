@@ -97,8 +97,6 @@ class Client(Child):
 class Demo:
     def __init__(self, root: Path, stack: ExitStack, *, profile: str):
         self.profile = profile
-        self.encrypted = profile == "prod"
-        self.mode = "ENCRYPTED" if self.encrypted else "PLAIN"
         self.stack = stack
         self.root = root
         self.clients: list[Client] = []
@@ -121,7 +119,7 @@ class Demo:
         )
         (package / f"{profile}.toml").write_text(
             f'server_url="{url}"\ntimeout_seconds=3\nmax_response_bytes=1000000\n'
-            f'log_level="DEBUG"\nencryption_mode="{self.mode}"\n'
+            'log_level="DEBUG"\nencryption_mode="ENCRYPTED"\n'
         )
 
     def launch(self, args: list[str]) -> Child:
@@ -130,23 +128,18 @@ class Demo:
     def start(self, *users: str, batch: int = 3) -> list[Client]:
         started = []
         env = dict(self.env, NSO_CLIENT_PREKEY_BATCH_SIZE=str(batch))
-        if self.encrypted:
-            subprocess.run(
-                [CLIENT, "--env", self.profile, "init-identity", *users],
-                cwd=self.root,
-                env=env,
-                timeout=TIMEOUT,
-                check=True,
-                capture_output=True,
-            )
+        subprocess.run(
+            [CLIENT, "--env", self.profile, "init-identity", *users],
+            cwd=self.root,
+            env=env,
+            timeout=TIMEOUT,
+            check=True,
+            capture_output=True,
+        )
         for user in users:
-            if self.encrypted:
-                directory = self.root / ".env.profiles" / user
-            else:
-                directory = self.root / user
-                directory.mkdir()
+            directory = self.root / ".env.profiles" / user
             client = Client(self.stack, [CLIENT, "--env", self.profile, "chat"], directory, env)
-            assert self.mode.encode() in client.read_until(PROMPT)
+            assert b"ENCRYPTED" in client.read_until(PROMPT)
             (line,) = client.command(f"register {user}")
             prefix = f"Registered {user} ("
             assert line.startswith(prefix) and line.endswith(")")
@@ -164,19 +157,17 @@ class Demo:
     def finish(self) -> None:
         for client in self.clients:
             client.finish()
-            if self.encrypted:
-                log = client.errors()
-                fields = (MARKER.encode(), b'"content"', b'"content_base64"', b"PRIVATE KEY")
-                if client.queued and b'"direction": "sent"' not in log:
-                    raise AssertionError("Missing encrypted send metadata")
-                if any(value in log for value in fields):
-                    raise AssertionError("Encrypted client logged private data")
+            log = client.errors()
+            fields = (MARKER.encode(), b'"content"', b'"content_base64"', b"PRIVATE KEY")
+            if client.queued and b'"direction": "sent"' not in log:
+                raise AssertionError("Missing encrypted send metadata")
+            if any(value in log for value in fields):
+                raise AssertionError("Encrypted client logged private data")
         assert self.relay.process.poll() is None
         observations = self.root / "wire"
-        expected = "encrypted" if self.encrypted else "plain"
         count = sum(client.queued for client in self.clients)
         actual = observations.read_text().splitlines() if observations.exists() else []
-        if actual != [expected] * count:
+        if actual != ["encrypted"] * count:
             raise AssertionError("Unexpected message count or visibility at the relay")
         if MARKER.encode() in self.relay.errors():
             raise AssertionError("Relay logged a message")
