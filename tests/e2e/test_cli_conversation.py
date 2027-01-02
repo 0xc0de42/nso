@@ -26,7 +26,7 @@ def test_consecutive_sends_and_direction_changes(demo: Demo) -> None:
     bob.receive("alice: A3")
     assert len(set(ids)) == 5
     assert len(demo.claims("bob")) == 1
-    assert len(demo.claims("alice")) == 1
+    assert len(demo.claims("alice")) == (0 if demo.encrypted else 1)
 
 
 def test_five_interleaved_mailboxes(demo: Demo) -> None:

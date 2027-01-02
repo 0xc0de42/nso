@@ -2,6 +2,7 @@
 
 import json
 import logging
+from base64 import b64decode
 from pathlib import Path
 
 from flask import Response, request
@@ -23,6 +24,21 @@ def main() -> None:
             key = body["one_time_pre_key"]
             with Path("claims").open("a") as stream:
                 print(json.dumps([body["user_id"], key and key["key_id"]]), file=stream)
+        if request.endpoint == "relay.enqueue_message" and response.status_code == 202:
+            marker = b"nso-synthetic-"
+            body = request.get_data()
+            payload = b64decode(request.get_json()["payload"], validate=True)
+            if marker in body or marker in payload:
+                mode = "plain"
+            else:
+                packet = json.loads(payload)
+                mode = "encrypted"
+                if set(packet) != {"header", "ciphertext", "tag"} or marker in b64decode(
+                    packet["ciphertext"], validate=True
+                ):
+                    mode = "unexpected"
+            with Path("wire").open("a") as stream:
+                print(mode, file=stream)
         return response
 
     with werkzeug_logging(logger), make_server("127.0.0.1", 0, app) as server:
