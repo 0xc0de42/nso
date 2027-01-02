@@ -1,19 +1,20 @@
 # NSO messaging
 
-[Run two clients](#chat-in-two-terminals) against one local Flask relay to
-exchange synthetic messages in both directions. Each client registers a
-device, looks up its peer and drains its inbox on demand.
+Run two Python clients against one Flask relay. Each client owns its identity,
+pre-keys and conversation state. The encrypted demo sends public setup data,
+routing information and authenticated ciphertext through the relay.
 
-**Plain mode only.** The relay can read the messages and the client logs
-their contents. Sender names are unverified. Use synthetic data only.
-Encrypted sessions are unavailable.
+**Educational exercise.** Use test data. The clients trust the first public
+keys they see. There is no independent identity verification or mailbox
+authorization. The optional plain demo exposes messages to the relay.
 
-[Process and design](#process-and-design) · [Known gaps](#known-gaps-and-limitations) · [Configuration](#profiles) · [Tests](#development)
+[Encrypted demo](#encrypted-conversation) · [Protocol](#follow-an-encrypted-message)
+· [Limitations](#known-gaps-and-limitations) · [Profiles](#profiles) · [Tests](#development)
 
 ## Build from a clean checkout
 
 Install Python 3.12 and uv. From the root of a clean checkout of this revision,
-run these commands in a POSIX shell. The sync builds and installs all workspace
+run these commands in a Linux shell. The sync builds and installs all workspace
 packages into `.venv` using the pinned dependencies in `uv.lock`.
 
 ```sh
@@ -54,114 +55,72 @@ client="$PWD/.venv/bin/nso-client"
 (cd apps/client/.env.profiles/alice && "$client" version)
 ```
 
-The local plain demo below still uses synthetic keys and needs no identity files.
+## Encrypted conversation
 
-## Run the applications separately
+Start from the checkout root in each terminal. Use a fresh server. The default
+relay address is `127.0.0.1:8000`. If this port is busy, change the port in
+`apps/server/prod.toml` and the URL in `apps/client/prod.toml` together.
 
-In terminal 1, start the Flask development server. If port 8000 is busy,
-choose a free port in `apps/server/dev.toml` and update the health check and
-`server_url` in `apps/client/dev.toml` to match.
-
-```sh
-uv run --locked --package nso-server nso-server --env dev
-```
-
-The application logger writes the public settings of the selected profile to
-stderr at INFO level.
-
-```text
-{"timestamp":"2027-01-01T12:00:00+00:00","level":"INFO","logger":"nso.server","message":"nso-server 0.1.0 | env=dev host=127.0.0.1 port=8000 log_level=DEBUG max_mailbox_size=1000"}
-```
-
-In terminal 2, check the relay and client. The health check should return
-`{"status":"ok"}`. Keep the server running for the example.
+**Terminal 1** starts the relay.
 
 ```sh
-curl http://127.0.0.1:8000/health
-uv run --locked --package nso-server nso-server --version
-uv run --locked --package nso-client nso-client --version
-uv run --locked --package nso-client nso-client --env dev version
+uv run --locked --package nso-server nso-server --env prod
 ```
 
-The existing client `version` command validates the selected configuration
-without contacting the relay. The `--version` flag prints the installed
-package version directly.
+**Terminal 2** checks readiness and opens Alice's profile.
 
-## Chat in two terminals
+```sh
+curl -fsS http://127.0.0.1:8000/health
+client="$PWD/.venv/bin/nso-client"
+(cd apps/client/.env.profiles/alice && "$client" --env prod chat)
+```
 
-Keep the server running in terminal 1. In **both terminal 2 and terminal 3**,
-run the following command from the repository root.
+**Terminal 3** opens Bob's profile.
+
+```sh
+client="$PWD/.venv/bin/nso-client"
+(cd apps/client/.env.profiles/bob && "$client" --env prod chat)
+```
+
+Both clients should print `ENCRYPTED`. Enter commands at the `nso>` prompts
+in row order. Each client must register the name in its own profile.
+
+| Step | Alice | Bob | Expected response |
+| --- | --- | --- | --- |
+| 1 | `register alice` | | Alice receives a device UUID |
+| 2 | | `register bob` | Bob receives a different UUID |
+| 3 | `send bob hello` | | Queued with a message UUID |
+| 4 | `send bob are you there?` | | Queued with another UUID |
+| 5 | | `recv` | `alice: hello` then `alice: are you there?` |
+| 6 | | `recv` | `Inbox empty` |
+| 7 | | `send alice hi` | Queued |
+| 8 | | `send alice yes` | Queued |
+| 9 | `recv` | | `bob: hi` then `bob: yes` |
+| 10 | `send bob great` | | Queued |
+| 11 | | `recv` | `alice: great` |
+| 12 | `quit` | `quit` | Both clients close their HTTP pools |
+
+A receipt confirms queueing. Each `recv` removes all waiting envelopes. The
+prompt treats quotes literally. Ctrl+C or EOF exits. Restart the relay and
+both clients to repeat the demo with the same names. Reuse the identity
+directories. Each new registration generates fresh pre-keys.
+
+### Optional local plain conversation
+
+Start a fresh server with `uv run --locked --package nso-server nso-server --env dev`.
+In each of two other terminals run the following from the repository root
+and use the same commands in the table.
 
 ```sh
 uv run --locked --package nso-client nso-client --env dev chat
 ```
 
-Enter these commands at the `nso>` prompts in row order. JSON diagnostics
-appear on stderr alongside the prompt.
-
-| Step | Terminal 2 (Alice) | Terminal 3 (Bob) | Expected result |
-| --- | --- | --- | --- |
-| 1 | `register alice` | | Alice gets a device ID |
-| 2 | | `register bob` | Bob gets a device ID |
-| 3 | `send bob hello` | | Alice gets a queue receipt |
-| 4 | | `recv` | `alice: hello` |
-| 5 | | `recv` | `Inbox empty` |
-| 6 | | `send alice hi` | Bob gets a queue receipt |
-| 7 | `recv` | | `bob: hi` |
-| 8 | `quit` | `quit` | Both clients close their connections |
-
-The [prompt](apps/client/src/nso_client/chat.py) takes the rest of a
-`send` line as message text. Quotes are literal. Each `recv` drains all
-waiting messages once. EOF or Ctrl+C also closes the client. Restart the
-relay and both clients before repeating the demo with the same names.
-
-## Run the HTTP conversation
-
-Run this block in terminal 2 against a fresh local dev relay. Restart the
-server before repeating the demo because registrations persist for its
-lifetime and registering the same name again returns 409. Use synthetic data
-only. The client prints JSON diagnostics to stderr.
-
-```sh
-uv run --locked --all-packages python - <<'PY'
-from nso_client.startup.config import load_runtime_config
-from nso_client.startup.env import Profile
-from nso_client.startup.messaging import open_messaging
-
-runtime = load_runtime_config(Profile.DEV)
-with open_messaging(runtime) as a, open_messaging(runtime) as b:
-    alice, bob = a.unwrap(), b.unwrap()
-    alice.register("alice").unwrap()
-    bob.register("bob").unwrap()
-
-    alice.send("bob", b"Hello Bob!").unwrap()
-    (first,) = bob.receive().unwrap()
-    print(f"{first.sender_id} → bob: {first.payload.decode()}")
-    assert bob.receive().unwrap() == ()
-
-    bob.send("alice", b"Hello Alice!").unwrap()
-    (reply,) = alice.receive().unwrap()
-    print(f"{reply.sender_id} → alice: {reply.payload.decode()}")
-PY
-```
-
-Expected output
-
-```text
-alice → bob: Hello Bob!
-bob → alice: Hello Alice!
-```
-
-Each [messaging service](apps/client/src/nso_client/messaging.py) registers once
-and caches each peer's device UUID after the first successful claim. Subsequent
-sends to that peer consume no additional one-time keys. A claim with an exhausted
-batch still supplies the device address. Plain mode trusts the claimed sender
-and provides no authentication.
-
-The [runtime factory](apps/client/src/nso_client/startup/messaging.py) opens one
-HTTP pool per client and closes it on exit. It accepts only `dev` with `PLAIN`
-and a relay host of `127.0.0.1`, `[::1]` or `localhost`. Encrypted mode returns
-an error before connecting.
+Only use synthetic messages. The [plain service](apps/client/src/nso_client/messaging.py)
+uses placeholder public fields, caches a peer UUID after its first claim and
+passes message bytes through unchanged. Bob makes his own claim to reply.
+Plain clients log contents and accept only a local relay host (`127.0.0.1`,
+`[::1]` or `localhost`). No identity files are required. Keep the plain and
+encrypted demos on separate fresh relays.
 
 ## Process and design
 
@@ -181,35 +140,81 @@ a drain. The message must appear in the current batch or the next one,
 exactly once. The [repository tests](apps/server/tests/test_repository.py)
 exercise both races with concurrent callers.
 
-### Follow a message through the source
+### Follow an encrypted message
 
-The diagram traces the calls made by the example. Each arrow to the repository
-corresponds to one operation in the [Python protocol](apps/server/src/nso_server/repository/interface.py).
+I built and tested plain delivery first so I could isolate HTTP and mailbox
+errors before introducing session state. The main challenge in encryption
+was keeping two clients synchronized when a server operation can succeed
+before the caller knows its outcome. The [encrypted service](apps/client/src/nso_client/encrypted.py)
+keeps one immutable session snapshot per peer. Protocol functions return
+candidate updates. The service decides when each update becomes current.
 
 ```mermaid
 sequenceDiagram
     participant A as Alice
-    participant R as RelayRepository
+    participant R as Relay
     participant B as Bob
-    A->>R: register_device(alice)
-    R-->>A: Alice's device UUID
-    B->>R: register_device(bob)
-    R-->>B: Bob's device UUID
-    A->>R: claim_bundle(bob)
-    R-->>A: Bob's device UUID, public bundle and one key
-    A->>R: enqueue_message(Hello Bob!)
-    R-->>A: Queued with Alice's message UUID
-    B->>R: drain_messages(bob)
-    R-->>B: Hello Bob!
-    B->>R: drain_messages(bob)
-    R-->>B: Empty batch
-    B->>R: claim_bundle(alice)
-    R-->>B: Alice's device UUID, public bundle and one key
-    B->>R: enqueue_message(Hello Alice!)
-    R-->>B: Queued with Bob's message UUID
-    A->>R: drain_messages(alice)
-    R-->>A: Hello Alice!
+    A->>R: Register public bundle
+    B->>R: Register public bundle
+    A->>R: Claim Bob's bundle once
+    R-->>A: Public keys, signature and optional one-time key
+    A->>A: Verify signature, establish sending chain
+    A->>R: A1 and A2 with setup, ciphertext and tags
+    B->>R: Drain Bob's queue
+    R-->>B: A1 and A2
+    B->>B: Derive matching keys, authenticate batch and prepare reply
+    B->>R: B1 and B2 with new ratchet public key
+    A->>R: Drain Alice's queue
+    R-->>A: B1 and B2
+    A->>A: Advance DH ratchet and verify both messages
+    A->>R: A3 advertising Alice's next ratchet public key
+    B->>R: Drain Bob's queue
+    R-->>B: A3
 ```
+
+1. **Registration.** [Device keys](packages/protocol/src/nso_protocol/encrypted/device.py)
+   use separate X25519 agreement and Ed25519 signing identities in place of
+   XEdDSA. Both public halves are published. The client signs the 32 raw
+   bytes of its X25519 signed pre-key and retains the private half and an
+   indexed batch of private one-time keys. The relay gets only the public
+   projection. The signed pre-key has ID 1. Batch IDs start at 2.
+2. **First contact.** [Agreement](packages/protocol/src/nso_protocol/encrypted/agreement.py)
+   checks Bob's signature before Alice starts X3DH. The parties combine the
+   ordered agreement results from [X3DH §3](https://signal.org/docs/specifications/x3dh/)
+   including the optional fourth result when a one-time key is available.
+   Bob uses the initial header to select his private keys. The relay has
+   already removed the public one-time key when serving Alice's claim.
+   Bob retires its private half only after successful batch authentication.
+3. **Direction changes.** [Session](packages/protocol/src/nso_protocol/encrypted/session.py)
+   passes the shared secret to the [ratchet](packages/protocol/src/nso_protocol/encrypted/ratchet.py).
+   Bob's signed pre-key starts the responder ratchet. Alice's initial
+   ratchet pair is separate from her X3DH ephemeral. Each message advertises
+   the current sender ratchet public key. A1 and A2 share that public key
+   and use distinct message keys. On a new peer key, the receiver derives
+   a receiving chain, generates a new local pair and derives a sending chain
+   for the next turn. B1 and A3 demonstrate this rotation. This follows the
+   [Double Ratchet](https://signal.org/docs/specifications/doubleratchet/)
+   interpretation of a fresh DH key per turn and a fresh symmetric key per message.
+4. **Framing.** The client serializes a versioned [packet](packages/protocol/src/nso_protocol/encrypted/packet.py)
+   inside the envelope payload. The header carries session and sender device
+   IDs, the DH public key, the previous chain length and the message number.
+   Until the first authenticated reply, Alice repeats her setup fields
+   including identity keys, ephemeral public key and selected pre-key IDs.
+   Bob reuses the existing session for subsequent messages. Replies need
+   no second claim. Wire bytes use canonical Base64 in JSON.
+5. **Authentication.** [Primitives](packages/protocol/src/nso_protocol/encrypted/primitives.py)
+   use SHA-256 and distinct HKDF labels. The initial agreement uses the X25519
+   domain prefix and a zero salt with `nso/v1/x3dh`. Each DH update uses the
+   previous root as salt and `nso/v1/root` to derive the next root and chain.
+   HMAC inputs `01` and `02` (hex) derive a message seed and next chain.
+   `nso/v1/message` expands the seed with zero salt to a 32-byte AES key,
+   32-byte MAC key and 16-byte IV. The client applies PKCS7 padding and
+   AES-256-CBC, then authenticates length-framed context and ciphertext with
+   HMAC-SHA256. Context binds the message UUID, both identities and addresses,
+   version and full header. The receiver verifies the tag before decryption.
+   The labels, canonical JSON framing and full tag are local conventions.
+
+### Relay operations
 
 | HTTP operation | Repository behavior |
 | --- | --- |
@@ -218,10 +223,16 @@ sequenceDiagram
 | `POST /v1/messages` | Check the sender, recipient and destination device. Append the [envelope](packages/contracts/src/nso_contracts/shared.py) to the recipient's mailbox and echo the sender's message UUID. The receipt confirms queueing only. |
 | `POST /v1/messages/<user_id>/drain` | Return all waiting envelopes in arrival order and clear the mailbox. One manual receive corresponds to one drain. |
 
-The example resolves each peer once. Bob needs Alice's device UUID to reply
-because the envelope identifies the sender by username. In an established
-encrypted session, a reply should reuse the session without consuming a fresh
-pre-key for every message.
+### Failure handling
+
+A validated receipt commits the proposed sending state. After a failed
+enqueue, the client blocks that peer to avoid encrypting another message
+with a spent key. A failed signature check creates no session. An invalid
+drained batch releases no plaintext and commits no proposed ratchet or
+private key changes. The affected conversations stop because the relay
+already removed the batch. An uncertain registration or drain stops the
+client's messaging operations. Restart all participants and the relay if
+synchronization is lost. A failed claim can still consume a public pre-key.
 
 ### Why these boundaries
 
@@ -231,7 +242,7 @@ pre-key for every message.
   claimed user, enqueue receipt and every drained destination. A single wrong
   recipient or device invalidates the entire batch. Manual receiving fits synchronous HTTP and keeps
   command order explicit. Each service owns its registration
-  and peer addresses for the lifetime of its HTTP pool. The [encryption interface](packages/protocol/src/nso_protocol/encryption.py)
+  and peer addresses for the lifetime of its HTTP pool. The [protocol](packages/protocol/src/nso_protocol/encrypted/session.py)
   belongs on the client so the relay never needs private keys or session secrets.
 - **Server.** [Flask routes](apps/server/src/nso_server/routes.py) handle HTTP
   status codes, input validation and serialization. The [relay service](apps/server/src/nso_server/relay.py)
@@ -255,17 +266,21 @@ pre-key for every message.
 
 - **Manual delivery.** Each client waits for a `recv` command. There is no
   background polling. A client that exits loses its registration state.
-- **Encryption.** The sample bytes have no cryptographic meaning. Base64 is
-  reversible. Encrypted registration, signature verification, initial secret
-  derivation, separate sending and receiving chains, authenticated message
-  encryption and the DH ratchet are all missing. The envelope still needs a
-  way to carry session establishment and ratchet information. The shared
-  models have separate identity and signing fields to allow X25519 agreement
-  and Ed25519 signing as permitted by the exercise.
-- **Identity and delivery.** Checking that a user and device exist does not
-  authenticate a sender or authorize mailbox access. The exercise assumes
-  one device per user and ordered, lossless delivery. There are no delivery
-  acknowledgements, retransmissions or out-of-order handling.
+- **Trust.** Sessions pin the first identity and device seen for a peer during
+  a run. A signature authenticates the pre-key under the supplied signing
+  key. The demo has no independent verification of the owner. A malicious
+  directory could substitute a complete identity on first contact.
+- **Identity and delivery.** The relay checks addresses but has no mailbox
+  authorization. Any caller can drain a user's queue, preventing delivery.
+  An unrelated client lacks the established session keys. The relay sees
+  public headers, addresses, approximate sizes and timing. Transport uses HTTP.
+- **Protocol scope.** One device per user, one initiator per conversation,
+  ordered delivery and no loss. Gaps, replays and conflicting initializations
+  are rejected. There are no automatic retries, skipped keys, session recovery
+  or multi-device support. The implementation uses the assigned parts of the
+  WhatsApp overview v9 (25 February 2026) and local wire conventions. It has
+  no interoperability claim. Python cannot guarantee private memory erasure.
+
 - **Lifetime.** The directory and queues disappear with the repository.
   Separate server processes cannot share this memory. Durable storage and
   pre-key replenishment are outside the exercise.
@@ -306,12 +321,12 @@ mode these include full readable content plus lossless base64 for binary data.
 In `ENCRYPTED` mode they contain only direction, message ID and byte count,
 even at DEBUG level. Content is excluded before a log record is created.
 Use the active runtime's message logger after configuration changes. Both modes
-respect the profile's log level; message events are INFO events.
+use the configured log level. Message events are emitted at INFO.
 
 The relay shares logging infrastructure but has no plaintext logging mode.
 Never pass keys, credentials, session secrets or message bodies to ordinary
 logger calls. Plain content logging is for synthetic debugging fixtures.
-The HTTP example prints received synthetic text to stdout. The messaging service
+The prompt displays received text to the user. The messaging service
 logs successful sends and complete received batches through the client message logger.
 
 ## Profiles
@@ -349,7 +364,7 @@ error code. The client never automatically repeats a request.
 The client requires a positive integer `NSO_CLIENT_PREKEY_BATCH_SIZE`.
 The process environment takes precedence over `apps/client/.env` (or the
 working-directory `.env` when running outside the workspace). The example
-file starts at `1000`; this is an explicit setting, with no code default.
+file explicitly sets `1000`. There is no code default.
 
 ```dotenv
 NSO_CLIENT_ENV=dev
@@ -376,14 +391,16 @@ tests with synthetic data. It passes bytes through unchanged, ignores context an
 provides no confidentiality or authentication. The bundle generator produces
 random placeholders, including a dummy signature. The caller supplies the batch
 size and adds the user ID at registration. The wire contracts handle Base64.
-The CLI rejects encrypted chat before connecting to the relay.
+Encrypted chat requires a seeded identity. Before connecting, the
+[runtime factory](apps/client/src/nso_client/startup/messaging.py) loads the
+selected key files, checks their types and creates the registration batch.
+It never falls back to plain delivery.
 
 ## Command-line help
 
 ```console
 $ nso-client --help
  Usage: nso-client [OPTIONS] COMMAND [ARGS]...
-
 ╭─ Options ────────────────────────────────────────────────────────────────────────────╮
 │ --env              <dev|prod>  Select a profile. Uses NSO_CLIENT_ENV, then prod.     │
 │ --version          <bool>      Show the client version.                              │
@@ -391,7 +408,7 @@ $ nso-client --help
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────╮
 │ version        Show the client version.                                              │
-│ chat           Start a local plain chat with synthetic data.                        │
+│ chat           Start an interactive messaging session.                               │
 │ init-identity  Create separate local identities for one or more users.               │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ```
@@ -414,13 +431,24 @@ Install the local Ruff and mypy Git hooks with
 `uv run --locked --all-packages pre-commit install`.
 
 ```sh
-uv run --all-packages ruff check .
-uv run --all-packages ruff format --check .
-uv run --all-packages mypy
-uv run --all-packages pytest
+uv run --locked --all-packages ruff check .
+uv run --locked --all-packages ruff format --check .
+uv run --locked --all-packages mypy
+uv run --locked --all-packages pytest
 ```
 
+Run `uv run --locked --all-packages pytest -q tests/e2e/test_cli_conversation.py`
+for [real process scenarios](tests/e2e/test_cli_conversation.py) in both modes.
+These include a five-client exchange and a third sender reaching a device
+with an exhausted two-key batch. The tests observe HTTP payloads, claim counts
+and log visibility. [Protocol tests](packages/protocol/tests/test_encrypted.py)
+check state transitions, input rejection and independent derivation results.
+
 ## Future tasks
+
+- Authenticate clients and authorize mailbox access before draining. Verify
+  that anonymous requests and repeated attempts by Eve leave Bob's queue intact.
+- Add independent identity fingerprint verification and a recovery workflow.
 
 - Consider separate pre-key and mailbox locks per device if unrelated users
   contend for the same queue lock. Keep the registry lock for registration
@@ -428,7 +456,7 @@ uv run --all-packages pytest
 - Add async HTTP support for automatic polling while the user types or sends
   messages, with coordinated session updates and clean task cancellation.
 - Add WebSocket support for server-pushed message delivery. Keep these transport
-  improvements optional; synchronous HTTP with explicit receiving satisfies
+  improvements optional. Synchronous HTTP with explicit receiving satisfies
   the current exercise.
 - Add server-side rate limiting for pre-key bundle claims to reduce malicious
   depletion of another user's one-time pre-keys. Consider limits per requester
