@@ -52,6 +52,10 @@ batch is exhausted, in which case its value is `null`.
 UUID and the recipient's device UUID from the bundle. The nonempty `payload`
 below decodes to the synthetic text `hello`. Base64 provides no confidentiality.
 Only explicit local `dev` runs in `PLAIN` mode may use synthetic plaintext.
+Encrypted clients put the serialized [client packet](../protocol/src/nso_protocol/encrypted/packet.py)
+in the same field. The relay forwards these bytes without interpreting the
+header, ciphertext or tag. The authenticated sender device ID in the header
+gives the recipient an address for replies without another bundle claim.
 
 ```json
 {
