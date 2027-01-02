@@ -25,6 +25,37 @@ cp apps/server/.env.example apps/server/.env
 On an existing checkout, preserve your local files and add any missing
 [profile settings](#profiles) instead of copying over them.
 
+## Create local client identities
+
+After setting the client batch size, run this once from the repository root
+to prepare five local test identities. The relay can remain offline.
+
+```sh
+uv run --locked --package nso-client nso-client --env prod init-identity alice bob carol dave eve
+```
+
+Each user gets an owner-only directory under `apps/client/.env.profiles/`.
+The command writes `identity.key` (X25519 agreement), `signing.key` (Ed25519
+signatures) and a separate `.env` with the user ID, relative key paths, selected
+profile and configured batch size. It refuses existing profiles. To add users,
+pass only new names. The shared client and relay configuration stay unchanged.
+
+These local PKCS#8 PEM keys are **unencrypted on disk**. On Linux the directories
+use mode `0700` and files use `0600`. All five demo identities share the same
+OS account. Keep them out of Git, logs and archives. For independent devices,
+run the command separately on each device with just its own user ID.
+
+To validate Alice's settings, run the installed client from her directory.
+The `version` command checks configuration and file paths. It does not register
+a device, transmit credentials or start an encrypted session.
+
+```sh
+client="$PWD/.venv/bin/nso-client"
+(cd apps/client/.env.profiles/alice && "$client" version)
+```
+
+The local plain demo below still uses synthetic keys and needs no identity files.
+
 ## Run the applications separately
 
 In terminal 1, start the Flask development server. If port 8000 is busy,
@@ -225,7 +256,7 @@ pre-key for every message.
 - **Manual delivery.** Each client waits for a `recv` command. There is no
   background polling. A client that exits loses its registration state.
 - **Encryption.** The sample bytes have no cryptographic meaning. Base64 is
-  reversible. Real key generation, signature verification, initial secret
+  reversible. Encrypted registration, signature verification, initial secret
   derivation, separate sending and receiving chains, authenticated message
   encryption and the DH ratchet are all missing. The envelope still needs a
   way to carry session establishment and ratchet information. The shared
@@ -328,8 +359,8 @@ NSO_CLIENT_PREKEY_BATCH_SIZE=1000
 Missing, empty, zero, negative or non-integer values stop client startup.
 Remove `prekey_batch_size` from any older TOML profiles. The setting applies
 to both dev and prod, and is preserved when `--env` selects a profile. Help
-and `--version` still work without it. Plain registration uses this count for
-the synthetic one-time keys.
+and `--version` still work without it. Identity provisioning copies the
+validated batch size into each generated profile.
 
 | Profile | Logging | Client encryption mode |
 | --- | --- | --- |
@@ -359,8 +390,9 @@ $ nso-client --help
 │ --help     -h      <bool>      Show this message and exit.                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────╮
-│ version  Show the client version.                                                    │
-│ chat     Start a local plain chat with synthetic data.                               │
+│ version        Show the client version.                                              │
+│ chat           Start a local plain chat with synthetic data.                        │
+│ init-identity  Create separate local identities for one or more users.               │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
