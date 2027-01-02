@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Optional
+from typing import Optional, Protocol
 from uuid import UUID, uuid4
 
 from nso_contracts.requests import MessageEnvelope, RegisterDevice
@@ -17,6 +17,9 @@ from nso_client.relay_api import RelayApi, RelayError
 
 
 class MessagingError(StrEnum):
+    WRONG_IDENTITY = "wrong_identity"
+    RESTART_REQUIRED = "restart_required"
+    SELF_SEND = "self_send"
     NOT_REGISTERED = "not_registered"
     ALREADY_REGISTERED = "already_registered"
     INVALID_USER = "invalid_user"
@@ -37,6 +40,22 @@ class ReceivedMessage:
     message_id: UUID
     sender_id: UserId
     payload: bytes = field(repr=False)
+
+
+class ChatService(Protocol):
+    """Public commands shared by the synthetic and encrypted modes."""
+
+    def register(
+        self, user_id: UserId
+    ) -> Result[DeviceRegistered, MessagingError | BundleGenerationError | RelayError]: ...
+
+    def send(
+        self, peer: UserId, payload: bytes
+    ) -> Result[MessageQueued, MessagingError | EncryptionError | RelayError]: ...
+
+    def receive(
+        self,
+    ) -> Result[tuple[ReceivedMessage, ...], MessagingError | EncryptionError | RelayError]: ...
 
 
 @dataclass(slots=True, repr=False, eq=False)

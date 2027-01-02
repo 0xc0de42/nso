@@ -1,11 +1,11 @@
-"""Interactive commands for local synthetic conversations."""
+"""Interactive commands for local and encrypted conversations."""
 
 import typer
 from nso_contracts.errors import ErrorResponse
 from nso_protocol.encryption import EncryptionError
 from nso_protocol.keys import BundleGenerationError
 
-from nso_client.messaging import MessagingError, MessagingService
+from nso_client.messaging import ChatService, MessagingError
 from nso_client.relay_api import RelayError
 
 COMMANDS = "register <user> | send <peer> <text> | recv | quit"
@@ -24,6 +24,9 @@ def report_error(
             message = "Relay request failed."
     elif isinstance(error, MessagingError):
         message = {
+            MessagingError.WRONG_IDENTITY: "Register the user named in this identity profile.",
+            MessagingError.SELF_SEND: "Choose a different recipient.",
+            MessagingError.RESTART_REQUIRED: "Session stopped. Restart with a fresh relay.",
             MessagingError.NOT_REGISTERED: "Register first with register <user>.",
             MessagingError.ALREADY_REGISTERED: "Already registered in this client.",
             MessagingError.INVALID_USER: "Use letters A-Z, a-z, digits, underscores or hyphens.",
@@ -32,6 +35,10 @@ def report_error(
         }[error]
     elif isinstance(error, BundleGenerationError):
         message = "Could not generate a public key bundle."
+    elif error is EncryptionError.INVALID_IDENTITY:
+        message = "Invalid or missing identity. Run init-identity and use its profile directory."
+    elif error is EncryptionError.AUTHENTICATION_FAILED:
+        message = "Authentication failed. No content released."
     elif error is EncryptionError.UNAVAILABLE:
         message = "Encrypted chat is unavailable. Use dev only for synthetic local tests."
     else:
@@ -45,7 +52,7 @@ def _display(payload: bytes) -> str:
     return "".join(char if char.isprintable() else ascii(char)[1:-1] for char in text)
 
 
-def dispatch(service: MessagingService, line: str) -> bool:
+def dispatch(service: ChatService, line: str) -> bool:
     """Run one command. Return False only for an explicit quit."""
     match line.split(maxsplit=2):
         case ["quit"]:
@@ -68,6 +75,8 @@ def dispatch(service: MessagingService, line: str) -> bool:
             result = service.receive()
             if result.is_err:
                 report_error(result.unwrap_err())
+                if result.unwrap_err() is EncryptionError.AUTHENTICATION_FAILED:
+                    typer.echo("Drained batch lost. Restart affected conversations.", err=True)
             else:
                 batch = result.unwrap()
                 if not batch:

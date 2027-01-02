@@ -121,10 +121,10 @@ def test_batch_from_process_environment(tmp_path: Path) -> None:
     assert result.stdout.strip() == "0.1.0"
 
 
-def test_chat_rejects_encrypted_mode_before_prompt(tmp_path: Path) -> None:
+def test_encrypted_chat_requires_an_identity_before_prompt(tmp_path: Path) -> None:
     result = run_client(tmp_path, "--env", "prod", "chat", batch_size="1")
     assert result.returncode == 2
-    assert "Encrypted chat is unavailable" in result.stderr
+    assert "init-identity" in result.stderr
     assert "nso>" not in result.stdout
 
 
@@ -194,3 +194,14 @@ def test_seed_rejects_symlink_root(tmp_path: Path) -> None:
     result = run_client(tmp_path, "init-identity", "alice", batch_size="4")
     assert result.returncode == 2
     assert not list(target.iterdir())
+
+
+def test_encrypted_startup_rejects_corrupt_identity(tmp_path: Path) -> None:
+    result = run_client(tmp_path, "init-identity", "alice", batch_size="1")
+    assert result.returncode == 0
+    directory = tmp_path / ".env.profiles/alice"
+    (directory / "identity.key").write_bytes(b"private-marker")
+    result = run_client(directory, "chat")
+    assert result.returncode == 2
+    assert "private-marker" not in result.stderr + result.stdout
+    assert "nso>" not in result.stdout

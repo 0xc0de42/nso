@@ -3,6 +3,7 @@
 import tomllib
 
 import typer
+from nso_protocol.encryption import EncryptionMode
 from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
@@ -23,14 +24,17 @@ def version(ctx: typer.Context) -> None:
 
 @app.command()
 def chat(ctx: typer.Context) -> None:
-    """Start a local plain chat with synthetic data."""
+    """Start an interactive messaging session."""
     runtime = load_runtime_config(profile=ctx.obj)
     with open_messaging(runtime) as result:
         if result.is_err:
             report_error(result.unwrap_err())
             raise typer.Exit(code=2)
         service = result.unwrap()
-        typer.echo("PLAIN local chat. Synthetic data only. Senders are unverified.")
+        if runtime.settings.encryption_mode == EncryptionMode.ENCRYPTED:
+            typer.echo("ENCRYPTED chat. Peer identities are unverified on first contact.")
+        else:
+            typer.echo("PLAIN local chat. Synthetic data only. Senders are unverified.")
         typer.echo(COMMANDS)
         while True:
             try:
