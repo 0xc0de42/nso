@@ -38,6 +38,21 @@ def test_encrypted_registration_requires_the_seeded_user() -> None:
     assert not logger.mock_calls
 
 
+def test_rejected_registration_never_publishes_a_device() -> None:
+    api = create_autospec(RelayApi, instance=True)
+    logger = create_autospec(MessageLogger, instance=True)
+    service = EncryptedMessagingService(api, "alice", keys(), logger)
+    error = RelayError(RelayErrorKind.REJECTED, False, relay_code=ErrorCode.DUPLICATE_USER)
+    api.register_device.return_value = Err(error)
+    assert service.register("alice").unwrap_err() == error
+    assert service.send("bob", b"hi").unwrap_err() is MessagingError.NOT_REGISTERED
+    assert service.receive().unwrap_err() is MessagingError.NOT_REGISTERED
+    api.register_device.assert_called_once()
+    api.claim_bundle.assert_not_called()
+    api.drain_messages.assert_not_called()
+    assert not logger.mock_calls
+
+
 @pytest.mark.parametrize("failure", [UNKNOWN, REJECTED])
 def test_no_reseal_after_failed_enqueue(failure: RelayError) -> None:
     api = create_autospec(RelayApi, instance=True)

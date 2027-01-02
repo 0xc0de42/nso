@@ -11,6 +11,12 @@ from nso_protocol.encrypted.packet import Packet
 from nso_protocol.encrypted.session import initiate, open_envelope, seal
 
 
+def check_key(condition: bool) -> None:
+    """Keep pytest assertion rewriting from including secret bytes in CI output."""
+    if not condition:
+        pytest.fail("Key comparison failed")
+
+
 def device() -> DeviceKeys:
     return create_device(generate_identity(), 3).unwrap()
 
@@ -36,6 +42,12 @@ def test_public_projection_and_malformed_identity() -> None:
         "signed_pre_key",
         "one_time_pre_keys",
     }
+    check_key(bundle.identity_key == keys.identity.public_key().public_bytes_raw())
+    check_key(bundle.signing_key == keys.signing.public_key().public_bytes_raw())
+    check_key(bundle.signed_pre_key.public_key == keys.signed.public_key().public_bytes_raw())
+    for published, (key_id, private) in zip(bundle.one_time_pre_keys, keys.one_time, strict=True):
+        assert published.key_id == key_id
+        check_key(published.public_key == private.public_key().public_bytes_raw())
     Ed25519PublicKey.from_public_bytes(bundle.signing_key).verify(
         bundle.signed_pre_key.signature, bundle.signed_pre_key.public_key
     )
@@ -64,12 +76,12 @@ def test_ratchet_and_repeated_setup(exhausted: bool) -> None:
     assert len(b.one_time) == 3
     assert len(r1.keys.one_time) == (3 if exhausted else 2)
     assert r1.plaintext == b"same"
-    assert r1.session.ratchet.receiving == first.session.ratchet.sending
-    assert r1.session.ratchet.sending != first.session.ratchet.sending
+    check_key(r1.session.ratchet.receiving == first.session.ratchet.sending)
+    check_key(r1.session.ratchet.sending != first.session.ratchet.sending)
     assert open_envelope(r1.keys, bob, r1.session, first.envelope).is_err
     r2 = open_envelope(r1.keys, bob, r1.session, second.envelope).unwrap()
     assert r2.keys is r1.keys
-    assert r2.session.ratchet.receiving == second.session.ratchet.sending
+    check_key(r2.session.ratchet.receiving == second.session.ratchet.sending)
     reply = seal(r2.session, b"reply")
     reply2 = seal(reply.session, b"again")
     b1 = Packet.model_validate_json(reply.envelope.payload)
@@ -77,7 +89,7 @@ def test_ratchet_and_repeated_setup(exhausted: bool) -> None:
     assert b1.header.setup is None
     assert b1.header.dh == b2.header.dh != bundle.signed_pre_key.public_key
     r3 = open_envelope(a, alice, second.session, reply.envelope).unwrap()
-    assert r3.session.ratchet.receiving == reply.session.ratchet.sending
+    check_key(r3.session.ratchet.receiving == reply.session.ratchet.sending)
     r4 = open_envelope(a, alice, r3.session, reply2.envelope).unwrap()
     again = seal(r4.session, b"back")
     a3 = Packet.model_validate_json(again.envelope.payload)
@@ -86,7 +98,7 @@ def test_ratchet_and_repeated_setup(exhausted: bool) -> None:
     assert a3.header.setup is None
     r5 = open_envelope(r2.keys, bob, reply2.session, again.envelope).unwrap()
     assert r5.plaintext == b"back"
-    assert r5.session.ratchet.receiving == again.session.ratchet.sending
+    check_key(r5.session.ratchet.receiving == again.session.ratchet.sending)
     assert open_envelope(r5.keys, bob, r5.session, first.envelope).is_err
 
 
@@ -132,6 +144,8 @@ def test_wrong_peer_modified_packet_and_counter_gap_release_nothing() -> None:
         {"previous": 1},
         {"sender_device_id": uuid4()},
         {"setup": packet.header.setup.model_copy(update={"one_time_id": 999})},
+        {"setup": packet.header.setup.model_copy(update={"signed_id": 999})},
+        {"setup": packet.header.setup.model_copy(update={"identity": bundle.identity_key})},
     ):
         header = packet.header.model_copy(update=header_change)
         altered = packet.model_copy(update={"header": header})
@@ -139,6 +153,26 @@ def test_wrong_peer_modified_packet_and_counter_gap_release_nothing() -> None:
         assert open_envelope(b, bob, None, bad).is_err
     assert len(b.one_time) == 3
     assert open_envelope(b, bob, None, envelope).unwrap().plaintext == b"secret"
+
+
+def test_packet_rejects_wrong_version_and_invalid_field_sizes() -> None:
+    import json
+    from base64 import b64encode
+
+    from nso_protocol.encrypted.packet import parse_packet
+
+    a, b = device(), device()
+    session = initiate(a, a.address("alice", uuid4()), claim(b)).unwrap()
+    wire = seal(session, b"one").envelope.payload
+    packet = json.loads(wire)
+    for changed in (
+        {**packet, "header": {**packet["header"], "version": 2}},
+        {**packet, "header": {**packet["header"], "dh": "YQ=="}},
+        {**packet, "ciphertext": b64encode(bytes(17)).decode("ascii")},
+        {**packet, "tag": "YQ=="},
+    ):
+        encoded = json.dumps(changed, separators=(",", ":")).encode()
+        assert parse_packet(encoded).is_err
 
 
 def test_independent_root_and_message_expansion() -> None:
@@ -172,12 +206,12 @@ def test_independent_root_and_message_expansion() -> None:
     seed = b.signed.exchange(sender.ratchet.local.public_key())
     root_chain = expand(secret, seed, b"nso/v1/root", 2)
     chain = root_chain[32:]
-    assert sender.ratchet.root == root_chain[:32]
-    assert sender.ratchet.sending == chain
+    check_key(sender.ratchet.root == root_chain[:32])
+    check_key(sender.ratchet.sending == chain)
     following, keys = advance(chain)
-    assert following == digest(chain, b"\x02", sha256)
+    check_key(following == digest(chain, b"\x02", sha256))
     expected = expand(bytes(32), digest(chain, b"\x01", sha256), b"nso/v1/message", 3)
-    assert keys.encryption + keys.authentication + keys.iv == expected[:80]
+    check_key(keys.encryption + keys.authentication + keys.iv == expected[:80])
 
 
 def test_bad_authenticated_padding_is_a_typed_failure() -> None:
