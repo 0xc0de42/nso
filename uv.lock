@@ -627,6 +627,7 @@ version = "0.1.0"
 source = { editable = "packages/protocol" }
 dependencies = [
     { name = "cryptography" },
+    { name = "nso-contracts" },
     { name = "option" },
     { name = "typing-extensions" },
 ]
@@ -634,6 +635,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography", specifier = ">=44" },
+    { name = "nso-contracts", editable = "packages/contracts" },
     { name = "option", specifier = ">=2.1.0,<3" },
     { name = "typing-extensions", specifier = ">=4.10" },
 ]
