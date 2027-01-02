@@ -1,14 +1,12 @@
 # NSO messaging
 
-The goal is a conversation between two clients through one relay. Each client
-owns its private keys and session state. The relay needs only public bundles,
-delivery addresses and encrypted envelopes.
+[Run two clients](#chat-in-two-terminals) against one local Flask relay to
+exchange synthetic messages in both directions. Each client registers a
+device, looks up its peer and drains its inbox on demand.
 
-**Current status.** The Flask relay supports registration, bundle claims,
-enqueueing and manual drains. The [HTTP example](#run-the-http-conversation)
-runs two messaging services in one Python process against a separate server.
-The installed client CLI only supports startup and version checks.
-Neither encryption mode implements a secure session. Use only synthetic data.
+**Plain mode only.** The relay can read the messages and the client logs
+their contents. Sender names are unverified. Use synthetic data only.
+Encrypted sessions are unavailable.
 
 [Process and design](#process-and-design) · [Known gaps](#known-gaps-and-limitations) · [Configuration](#profiles) · [Tests](#development)
 
@@ -57,6 +55,34 @@ uv run --locked --package nso-client nso-client --env dev version
 The existing client `version` command validates the selected configuration
 without contacting the relay. The `--version` flag prints the installed
 package version directly.
+
+## Chat in two terminals
+
+Keep the server running in terminal 1. In **both terminal 2 and terminal 3**,
+run the following command from the repository root.
+
+```sh
+uv run --locked --package nso-client nso-client --env dev chat
+```
+
+Enter these commands at the `nso>` prompts in row order. JSON diagnostics
+appear on stderr alongside the prompt.
+
+| Step | Terminal 2 (Alice) | Terminal 3 (Bob) | Expected result |
+| --- | --- | --- | --- |
+| 1 | `register alice` | | Alice gets a device ID |
+| 2 | | `register bob` | Bob gets a device ID |
+| 3 | `send bob hello` | | Alice gets a queue receipt |
+| 4 | | `recv` | `alice: hello` |
+| 5 | | `recv` | `Inbox empty` |
+| 6 | | `send alice hi` | Bob gets a queue receipt |
+| 7 | `recv` | | `bob: hi` |
+| 8 | `quit` | `quit` | Both clients close their connections |
+
+The [prompt](apps/client/src/nso_client/chat.py) takes the rest of a
+`send` line as message text. Quotes are literal. Each `recv` drains all
+waiting messages once. EOF or Ctrl+C also closes the client. Restart the
+relay and both clients before repeating the demo with the same names.
 
 ## Run the HTTP conversation
 
@@ -196,9 +222,8 @@ pre-key for every message.
 
 ## Known gaps and limitations
 
-- **Application integration.** The CLI has no register, send or receive
-  commands yet. The demo calls the messaging service directly. Two
-  independent client processes still need their own command loops.
+- **Manual delivery.** Each client waits for a `recv` command. There is no
+  background polling. A client that exits loses its registration state.
 - **Encryption.** The sample bytes have no cryptographic meaning. Base64 is
   reversible. Real key generation, signature verification, initial secret
   derivation, separate sending and receiving chains, authenticated message
@@ -303,8 +328,8 @@ NSO_CLIENT_PREKEY_BATCH_SIZE=1000
 Missing, empty, zero, negative or non-integer values stop client startup.
 Remove `prekey_batch_size` from any older TOML profiles. The setting applies
 to both dev and prod, and is preserved when `--env` selects a profile. Help
-and `--version` still work without it. Key generation is not implemented yet;
-this change supplies the validated batch size for that future operation.
+and `--version` still work without it. Plain registration uses this count for
+the synthetic one-time keys.
 
 | Profile | Logging | Client encryption mode |
 | --- | --- | --- |
@@ -320,7 +345,7 @@ tests with synthetic data. It passes bytes through unchanged, ignores context an
 provides no confidentiality or authentication. The bundle generator produces
 random placeholders, including a dummy signature. The caller supplies the batch
 size and adds the user ID at registration. The wire contracts handle Base64.
-The CLI does not yet exchange messages, and encrypted sessions remain unimplemented.
+The CLI rejects encrypted chat before connecting to the relay.
 
 ## Command-line help
 
@@ -335,6 +360,7 @@ $ nso-client --help
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────╮
 │ version  Show the client version.                                                    │
+│ chat     Start a local plain chat with synthetic data.                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
