@@ -260,6 +260,26 @@ validated level. Concurrent setup and reconfiguration during worker execution
 are unsupported. Help and version flags do not initialize logging. The shared `nso-logging` package handles setup
 and emits single-line JSON to stderr with UTC timestamps, severity and app name.
 
+Both startup modules obtain their named logger through `nso_logging.get_logger`.
+The relay and client use the shared `ApplicationLogger` interface. CLI help,
+version output and startup diagnostics remain separate from application logs.
+
+The server records the registered Flask endpoint and HTTP status after each
+request. Unmatched routes use `unmatched`. This keeps user IDs, paths, query
+parameters, headers and bodies out of access events. For example, draining an
+unknown user's mailbox produces an event like this.
+
+```json
+{"timestamp":"2027-01-01T12:00:00+00:00","level":"INFO","logger":"nso.server","event":"http_request","endpoint":"relay.drain_messages","status":404}
+```
+
+The server CLI suppresses Werkzeug's raw access lines. Flask and Werkzeug
+warnings and errors report only the source and severity alongside the usual
+log metadata. This omits exception messages and tracebacks, so reproducing
+unexpected failures may require a debugger. External WSGI servers manage
+their own access logs. Client runtime setup silences HTTPX and HTTP Core
+diagnostics even when the application runs at DEBUG.
+
 Client code uses `runtime.messages.sent(message_id, payload)` and
 `runtime.messages.received(message_id, payload)` for message events. In `PLAIN`
 mode these include full readable content plus lossless base64 for binary data.

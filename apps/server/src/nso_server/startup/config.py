@@ -1,7 +1,6 @@
 """Predefined server profiles and selection."""
 
 import argparse
-import logging
 import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -9,7 +8,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Final, Literal, Optional
 
-from nso_logging import configure_logger
+from nso_logging import ApplicationLogger, configure_logger, get_logger
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from validators import hostname
 
@@ -67,10 +66,10 @@ class RuntimeConfig:
     """Validated settings and the process-owned, mutable application logger."""
 
     settings: ServerSettings
-    logger: logging.Logger = field(repr=False, compare=False)
+    logger: ApplicationLogger = field(repr=False, compare=False)
 
 
-_LOGGER = logging.getLogger("nso.server")
+_LOGGER = get_logger("nso.server")
 
 
 def load_runtime_config(argv: Optional[Sequence[str]] = None) -> RuntimeConfig:
