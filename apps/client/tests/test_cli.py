@@ -21,7 +21,7 @@ def run_client(
 
 
 @pytest.mark.parametrize("flag", ["-h", "--help"])
-@pytest.mark.parametrize("args", [[], ["version"]])
+@pytest.mark.parametrize("args", [[], ["version"], ["chat"]])
 def test_help_without_config(tmp_path: Path, flag: str, args: list[str]) -> None:
     result = run_client(tmp_path, *args, flag)
     assert result.returncode == 0
@@ -119,3 +119,16 @@ def test_batch_from_process_environment(tmp_path: Path) -> None:
     result = run_client(tmp_path, "version", batch_size="23")
     assert result.returncode == 0
     assert result.stdout.strip() == "0.1.0"
+
+
+def test_chat_rejects_encrypted_mode_before_prompt(tmp_path: Path) -> None:
+    result = run_client(tmp_path, "--env", "prod", "chat", batch_size="1")
+    assert result.returncode == 2
+    assert "Encrypted chat is unavailable" in result.stderr
+    assert "nso>" not in result.stdout
+
+
+def test_chat_requires_configuration(tmp_path: Path) -> None:
+    result = run_client(tmp_path, "--env", "dev", "chat")
+    assert result.returncode == 2
+    assert "prekey_batch_size" in result.stderr

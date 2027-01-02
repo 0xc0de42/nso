@@ -6,8 +6,10 @@ import typer
 from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
-from nso_client.startup.cli import app
+from nso_client.chat import COMMANDS, dispatch, report_error
+from nso_client.startup.cli import app as app
 from nso_client.startup.config import VERSION, load_runtime_config
+from nso_client.startup.messaging import open_messaging
 
 
 @app.command()
@@ -15,6 +17,33 @@ def version(ctx: typer.Context) -> None:
     """Show the client version."""
     ctx.obj = load_runtime_config(profile=ctx.obj)
     typer.echo(VERSION)
+
+
+@app.command()
+def chat(ctx: typer.Context) -> None:
+    """Start a local plain chat with synthetic data."""
+    runtime = load_runtime_config(profile=ctx.obj)
+    with open_messaging(runtime) as result:
+        if result.is_err:
+            report_error(result.unwrap_err())
+            raise typer.Exit(code=2)
+        service = result.unwrap()
+        typer.echo("PLAIN local chat. Synthetic data only. Senders are unverified.")
+        typer.echo(COMMANDS)
+        while True:
+            try:
+                line = input("nso> ")
+            except (EOFError, KeyboardInterrupt):
+                typer.echo()
+                return
+            try:
+                if not dispatch(service, line):
+                    return
+            except UnicodeEncodeError:
+                typer.echo("Use valid UTF-8 text.", err=True)
+            except KeyboardInterrupt:
+                typer.echo("Interrupted. The relay operation may have completed.", err=True)
+                return
 
 
 def main() -> None:
