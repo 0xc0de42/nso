@@ -28,8 +28,16 @@ class ProfileSettings(BaseModel):
 
     server_url: AnyHttpUrl
     timeout_seconds: float = Field(gt=0, allow_inf_nan=False)
+    max_response_bytes: int = Field(gt=0, strict=True)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
     encryption_mode: EncryptionMode
+
+    @model_validator(mode="after")
+    def validate_relay_url(self) -> Self:
+        url = self.server_url
+        if url.query is not None or url.fragment is not None or url.username or url.password:
+            raise ValueError("Relay URL cannot contain credentials, query or fragment")
+        return self
 
 
 class ClientSettings(ProfileSettings):

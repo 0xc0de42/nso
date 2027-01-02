@@ -30,7 +30,8 @@ On an existing checkout, preserve your local files and add any missing
 ## Run the applications separately
 
 In terminal 1, start the Flask development server. If port 8000 is busy,
-choose a free port in `apps/server/dev.toml` and update both URLs below.
+choose a free port in `apps/server/dev.toml` and update the health check and
+`server_url` in `apps/client/dev.toml` to match.
 
 ```sh
 uv run --locked --package nso-server nso-server --env dev
@@ -66,24 +67,13 @@ uploads one synthetic one-time key to demonstrate exhaustion.
 
 ```sh
 uv run --locked --all-packages python - <<'PY'
-from http import HTTPMethod
 from uuid import uuid4
 
+from nso_client.relay_api import open_relay_api
+from nso_client.startup.config import load_config
+from nso_client.startup.env import Profile
 from nso_contracts.requests import MessageEnvelope, RegisterDevice
 from nso_contracts.shared import PublicPreKey, SignedPreKey
-from nso_contracts.responses import BundleResponse, DeviceRegistered, DrainResponse, MessageQueued
-from nso_http import HttpPolicy, HttpRequest, HttpxClient
-
-base = "http://127.0.0.1:8000/v1"
-
-
-def post(path, response_type, body=None):
-    request = HttpRequest(
-        HTTPMethod.POST, base + path,
-        headers=(("Content-Type", "application/json"),) if body else (),
-        body=body.model_dump_json().encode() if body else b"",
-    )
-    return response_type.model_validate_json(http.send(request).unwrap().body)
 
 
 class DemoClient:
@@ -98,10 +88,10 @@ class DemoClient:
             ),
             one_time_pre_keys=(PublicPreKey(key_id=2, public_key=bytes([seed + 3]) * 32),),
         )
-        self.device_id = post("/devices", DeviceRegistered, bundle).device_id
+        self.device_id = api.register_device(bundle).unwrap().device_id
 
     def send(self, recipient, text):
-        peer = post(f"/bundles/{recipient}/claim", BundleResponse)
+        peer = api.claim_bundle(recipient).unwrap()
         message = MessageEnvelope(
             message_id=uuid4(),
             sender_id=self.name,
@@ -109,18 +99,18 @@ class DemoClient:
             recipient_device_id=peer.device_id,
             payload=text.encode(),
         )
-        receipt = post("/messages", MessageQueued, message)
+        receipt = api.enqueue_message(message).unwrap()
         assert receipt.message_id == message.message_id
 
     def recv(self):
-        batch = post(f"/messages/{self.name}/drain", DrainResponse)
+        batch = api.drain_messages(self.name, self.device_id).unwrap()
         for message in batch.messages:
             assert message.recipient_device_id == self.device_id
             print(f"{message.sender_id} → {self.name}: {message.payload.decode()}")
         return batch.messages
 
 
-with HttpxClient(HttpPolicy(timeout_seconds=10, max_response_bytes=1000000)) as http:
+with open_relay_api(load_config(profile=Profile.DEV)) as api:
     alice = DemoClient("alice", 10)
     bob = DemoClient("bob", 20)
     alice.send("bob", "Hello Bob!")
@@ -130,7 +120,7 @@ with HttpxClient(HttpPolicy(timeout_seconds=10, max_response_bytes=1000000)) as 
     bob.send("alice", "Hello Alice!")
     reply = alice.recv()
     assert len(reply) == 1 and reply[0].payload == b"Hello Alice!"
-    assert post("/bundles/bob/claim", BundleResponse).one_time_pre_key is None
+    assert api.claim_bundle("bob").unwrap().one_time_pre_key is None
 PY
 ```
 
@@ -208,7 +198,10 @@ pre-key for every message.
 ### Why these boundaries
 
 - **Client.** The [Typer entry point](apps/client/src/nso_client/main.py)
-  loads validated settings. Manual receiving fits synchronous HTTP and keeps
+  loads validated settings. The [relay API](apps/client/src/nso_client/relay_api.py)
+  reuses one HTTP connection pool per context. It checks the expected status,
+  claimed user, enqueue receipt and every drained destination. A single wrong
+  recipient or device invalidates the entire batch. Manual receiving fits synchronous HTTP and keeps
   command order explicit. A long-running client will need to own its device
   and peer sessions across commands. The [encryption interface](packages/protocol/src/nso_protocol/encryption.py)
   belongs on the client so the relay never needs private keys or session secrets.
@@ -233,7 +226,7 @@ pre-key for every message.
 ## Known gaps and limitations
 
 - **Application integration.** The CLI has no register, send or receive
-  commands yet. The demo uses the shared HTTP transport directly. Two
+  commands yet. The demo uses the typed relay API. Two
   independent client processes still need their own command loops.
 - **Encryption.** The sample bytes have no cryptographic meaning. Base64 is
   reversible. Real key generation, signature verification, initial secret
@@ -318,6 +311,13 @@ Each server profile requires a positive integer `max_mailbox_size`. Both set
 it to 1000 queued envelopes per device. Once full, enqueue returns HTTP 409
 with `mailbox_full` until the recipient drains the mailbox. This counts
 messages, not bytes. The relay imposes no separate pre-key batch limit.
+
+Both client profiles require `max_response_bytes`, set to 8388608 (8 MiB)
+for the entire decoded HTTP response, including any error body. A large drain
+can exceed this limit after the server has removed the messages. The client
+reports an uncertain outcome for oversized or malformed replies and timeouts.
+Only a validated relay rejection with matching HTTP status supplies a public
+error code. The client never automatically repeats a request.
 
 The client requires a positive integer `NSO_CLIENT_PREKEY_BATCH_SIZE`.
 The process environment takes precedence over `apps/client/.env` (or the

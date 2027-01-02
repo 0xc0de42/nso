@@ -155,3 +155,18 @@ def test_decoded_compressed_body_obeys_limit() -> None:
         assert client.send(HttpRequest(HTTPMethod.GET, "http://relay")).unwrap_err().code == (
             HttpErrorCode.RESPONSE_TOO_LARGE
         )
+
+
+@pytest.mark.parametrize("status", [307, 409, 503])
+def test_opt_in_only_exposes_bounded_client_errors(status: int) -> None:
+    transport = httpx.MockTransport(lambda _: httpx.Response(status, content=b"private-marker"))
+    request = HttpRequest(HTTPMethod.POST, "http://relay", return_client_errors=True)
+    with HttpxClient(HttpPolicy(1, 100), transport=transport) as client:
+        result = client.send(request)
+        if status == 409:
+            assert result.unwrap().body == b"private-marker"
+            assert "private-marker" not in repr(result.unwrap())
+        else:
+            assert result.unwrap_err().code == HttpErrorCode.STATUS
+    with HttpxClient(HttpPolicy(1, 5), transport=transport) as client:
+        assert client.send(request).unwrap_err().code == HttpErrorCode.RESPONSE_TOO_LARGE

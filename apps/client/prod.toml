@@ -1,4 +1,5 @@
 log_level = "INFO"
 server_url = "http://127.0.0.1:8000"
 timeout_seconds = 10
+max_response_bytes = 8388608
 encryption_mode = "ENCRYPTED"

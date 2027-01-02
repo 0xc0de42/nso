@@ -558,8 +558,8 @@ name = "nso-client"
 version = "0.1.0"
 source = { editable = "apps/client" }
 dependencies = [
-    { name = "httpx" },
     { name = "nso-contracts" },
+    { name = "nso-http" },
     { name = "nso-logging" },
     { name = "nso-protocol" },
     { name = "option" },
@@ -572,8 +572,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "httpx", specifier = ">=0.28" },
     { name = "nso-contracts", editable = "packages/contracts" },
+    { name = "nso-http", editable = "packages/http" },
     { name = "nso-logging", editable = "packages/logging" },
     { name = "nso-protocol", editable = "packages/protocol" },
     { name = "option", specifier = ">=2.1.0,<3" },
