@@ -344,8 +344,12 @@ Neither app currently needs a deployment credential. Keep private keys, messages
 and session secrets out of configuration files and logs.
 
 The [MessageEncryption interface](packages/protocol/src/nso_protocol/encryption.py)
-defines how a client session will encrypt and decrypt messages. Neither mode implements
-message exchange yet. Selecting `prod` does not make this prototype production-ready.
+has a [plain implementation](packages/protocol/src/nso_protocol/plain/) for local
+tests with synthetic data. It passes bytes through unchanged, ignores context and
+provides no confidentiality or authentication. The bundle generator produces
+random placeholders, including a dummy signature. The caller supplies the batch
+size and adds the user ID at registration. The wire contracts handle Base64.
+The CLI does not yet exchange messages, and encrypted sessions remain unimplemented.
 
 ## Command-line help
 

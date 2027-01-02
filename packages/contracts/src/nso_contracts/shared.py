@@ -65,11 +65,14 @@ class SignedPreKey(PublicPreKey):
     signature: Annotated[Binary, Field(min_length=64, max_length=64)]
 
 
-class PublicBundle(WireModel):
-    user_id: UserId
+class PublicKeyMaterial(WireModel):
     identity_key: PublicKey
     signing_key: PublicKey
     signed_pre_key: SignedPreKey
+
+
+class PublicBundle(PublicKeyMaterial):
+    user_id: UserId
 
 
 class MessageEnvelope(WireModel):

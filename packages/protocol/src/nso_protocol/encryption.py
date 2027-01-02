@@ -18,12 +18,12 @@ class EncryptionError(StrEnum):
 
 
 class MessageEncryption(Protocol):
-    """Bind messages to public context. Advance session state only on success."""
+    """Encrypted sessions bind public context and advance state only on success."""
 
     def encrypt(self, plaintext: bytes, *, context: bytes) -> Result[bytes, EncryptionError]:
-        """Encrypt a message for the peer."""
+        """Prepare bytes for the peer. PLAIN passes synthetic bytes through."""
         ...
 
     def decrypt(self, ciphertext: bytes, *, context: bytes) -> Result[bytes, EncryptionError]:
-        """Return plaintext only after verifying the message and its context."""
+        """ENCRYPTED must verify message and context. PLAIN authenticates neither."""
         ...

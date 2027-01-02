@@ -3,10 +3,14 @@ name = "nso-protocol"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "nso-contracts",
     "cryptography>=44",
     "option>=2.1.0,<3",
     "typing-extensions>=4.10",
 ]
+
+[tool.uv.sources]
+nso-contracts = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.27"]
