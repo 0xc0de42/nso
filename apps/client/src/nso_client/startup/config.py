@@ -1,13 +1,18 @@
 """Predefined client profiles and selection."""
 
-import logging
 import tomllib
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
 from typing import Final, Literal, Optional, Self
 
-from nso_logging import MessageLogger, configure_logger
+from nso_logging import (
+    ApplicationLogger,
+    MessageLogger,
+    configure_logger,
+    get_logger,
+    silence_http_diagnostics,
+)
 from nso_protocol.encryption import EncryptionMode
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
 
@@ -73,11 +78,11 @@ class RuntimeConfig:
     """Validated settings and the process-owned, mutable application logger."""
 
     settings: ClientSettings
-    logger: logging.Logger = field(repr=False, compare=False)
+    logger: ApplicationLogger = field(repr=False, compare=False)
     messages: MessageLogger = field(repr=False, compare=False)
 
 
-_LOGGER = logging.getLogger("nso.client")
+_LOGGER = get_logger("nso.client")
 
 
 def load_runtime_config(profile: Optional[Profile] = None) -> RuntimeConfig:
@@ -88,6 +93,7 @@ def load_runtime_config(profile: Optional[Profile] = None) -> RuntimeConfig:
     """
     settings = load_config(profile)
     logger = configure_logger(_LOGGER, settings.log_level)
+    silence_http_diagnostics()
     messages = MessageLogger(
         logger=logger, include_content=settings.encryption_mode == EncryptionMode.PLAIN
     )

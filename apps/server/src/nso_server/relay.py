@@ -1,13 +1,12 @@
 """Translate storage outcomes into public receipts and metadata-only events."""
 
-import logging
 from dataclasses import dataclass
 
 from nso_contracts.errors import ErrorCode
 from nso_contracts.requests import MessageEnvelope, RegisterDevice
 from nso_contracts.responses import BundleResponse, DeviceRegistered, DrainResponse, MessageQueued
 from nso_contracts.shared import UserId
-from nso_logging import RelayEvent
+from nso_logging import ApplicationLogger, RelayEvent
 from option import Err, Ok, Result
 
 from nso_server.repository import RelayRepository, RepositoryError
@@ -24,7 +23,7 @@ _ERRORS = {
 @dataclass(frozen=True, slots=True)
 class Relay:
     repository: RelayRepository
-    logger: logging.Logger
+    logger: ApplicationLogger
 
     def register_device(self, request: RegisterDevice) -> Result[DeviceRegistered, ErrorCode]:
         result = self.repository.register_device(request)
