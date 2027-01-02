@@ -20,7 +20,7 @@ class Environment(BaseSettings):
         extra="forbid",
     )
 
-    env: Profile
+    env: Profile = Profile.PROD
 
 
 def load_environment(profile: Optional[Profile] = None) -> Environment:

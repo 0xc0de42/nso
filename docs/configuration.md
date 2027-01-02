@@ -11,7 +11,7 @@ in the quick start select `prod` explicitly because both example files select `d
 | Application | Selector | File when launched from the repository root | If omitted |
 | --- | --- | --- | --- |
 | [Client](../apps/client/src/nso_client/startup/env.py) | `NSO_CLIENT_ENV` | `apps/client/.env` | `prod` |
-| [Server](../apps/server/src/nso_server/startup/env.py) | `NSO_SERVER_ENV` | `apps/server/.env` | Startup fails |
+| [Server](../apps/server/src/nso_server/startup/env.py) | `NSO_SERVER_ENV` | `apps/server/.env` | `prod` |
 
 Outside the workspace, each application reads `.env` from its working
 directory. This is how Alice and Bob select different identities with the
