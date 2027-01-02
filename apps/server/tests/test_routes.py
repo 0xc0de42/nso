@@ -132,3 +132,41 @@ def test_apps_do_not_share_state(client: FlaskClient) -> None:
     register(client, "alice")
     other = create_app(InMemoryRelayRepository(max_mailbox_size=1), logging.Logger("other"))
     assert other.test_client().post("/v1/bundles/alice/claim").status_code == 404
+
+
+@pytest.mark.parametrize("short_by", [0, 1])
+def test_drain_size_includes_wrapper_base64_and_separator(
+    client: FlaskClient, short_by: int
+) -> None:
+    from nso_contracts.responses import DrainResponse
+
+    register(client, "alice")
+    prototype = envelope(str(uuid4()))
+    prototype["payload"] = b64encode(bytes(600)).decode()
+    pair = DrainResponse.model_validate({"messages": [prototype, prototype]})
+    budget = len(pair.model_dump_json().encode()) - short_by
+    registered = client.post("/v1/devices", json={**bundle("bob"), "max_response_bytes": budget})
+    assert registered.status_code == 201
+    bob = registered.get_json()["device_id"]
+    messages = [{**envelope(bob), "payload": prototype["payload"]} for _ in range(2)]
+    for item in messages:
+        assert client.post("/v1/messages", json=item).status_code == 202
+    for expected in (messages[: 2 - short_by], messages[2 - short_by :], []):
+        response = client.post("/v1/messages/bob/drain")
+        assert response.status_code == 200
+        assert len(response.data) <= budget
+        assert response.get_json()["messages"] == expected
+
+
+def test_oversized_message_never_enters_mailbox(client: FlaskClient) -> None:
+    register(client, "alice")
+    registered = client.post("/v1/devices", json={**bundle("bob"), "max_response_bytes": 1024})
+    bob = registered.get_json()["device_id"]
+    first, last = envelope(bob), envelope(bob)
+    assert client.post("/v1/messages", json=first).status_code == 202
+    large = {**envelope(bob), "payload": b64encode(bytes(1024)).decode()}
+    response = client.post("/v1/messages", json=large)
+    assert response.status_code == 413
+    assert response.get_json()["code"] == "message_too_large"
+    assert client.post("/v1/messages", json=last).status_code == 202
+    assert client.post("/v1/messages/bob/drain").get_json()["messages"] == [first, last]

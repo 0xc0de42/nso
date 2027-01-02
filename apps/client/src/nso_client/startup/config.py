@@ -6,6 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Final, Literal, Optional, Self
 
+from nso_contracts.requests import ResponseLimit
 from nso_logging import (
     ApplicationLogger,
     MessageLogger,
@@ -28,7 +29,7 @@ class ProfileSettings(BaseModel):
 
     server_url: AnyHttpUrl
     timeout_seconds: float = Field(gt=0, allow_inf_nan=False)
-    max_response_bytes: int = Field(gt=0, strict=True)
+    max_response_bytes: ResponseLimit
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
     encryption_mode: EncryptionMode
 

@@ -15,6 +15,7 @@ class ErrorCode(StrEnum):
     UNKNOWN_DEVICE = "unknown_device"
     ROUTE_NOT_FOUND = "route_not_found"
     METHOD_NOT_ALLOWED = "method_not_allowed"
+    MESSAGE_TOO_LARGE = "message_too_large"
     MAILBOX_FULL = "mailbox_full"
     DUPLICATE_USER = "duplicate_user"
     DEVICE_MISMATCH = "device_mismatch"
@@ -27,6 +28,10 @@ _ERRORS = {
     ErrorCode.UNKNOWN_DEVICE: (HTTPStatus.NOT_FOUND, "Unknown device."),
     ErrorCode.ROUTE_NOT_FOUND: (HTTPStatus.NOT_FOUND, "Route not found."),
     ErrorCode.METHOD_NOT_ALLOWED: (HTTPStatus.METHOD_NOT_ALLOWED, "Method not allowed."),
+    ErrorCode.MESSAGE_TOO_LARGE: (
+        HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+        "Message too large for recipient.",
+    ),
     ErrorCode.MAILBOX_FULL: (HTTPStatus.CONFLICT, "Mailbox full."),
     ErrorCode.DUPLICATE_USER: (HTTPStatus.CONFLICT, "User already registered."),
     ErrorCode.DEVICE_MISMATCH: (HTTPStatus.CONFLICT, "Device does not belong to recipient."),

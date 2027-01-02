@@ -31,6 +31,7 @@ def test_client_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
         ("server_url", "ftp://example.org"),
         ("timeout_seconds", float("inf")),
         ("max_response_bytes", 0),
+        ("max_response_bytes", 1023),
         ("server_url", "http://relay/?redirect=true"),
         ("server_url", "http://relay/#fragment"),
         ("prekey_batch_size", 0),
@@ -39,7 +40,8 @@ def test_client_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
     ],
 )
 def test_invalid_prod_setting(key: str, value: object) -> None:
-    settings = config.load_config().model_dump()
+    settings = {**config.load_config().model_dump(), "identity": None}
+    config.ClientSettings.model_validate(settings)
     with pytest.raises(ValidationError):
         config.ClientSettings.model_validate({**settings, key: value})
 

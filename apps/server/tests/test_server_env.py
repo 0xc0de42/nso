@@ -22,19 +22,31 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         handler.close()
 
 
+def test_missing_selector_defaults_to_prod(capsys: pytest.CaptureFixture[str]) -> None:
+    with patch.object(Flask, "run") as run:
+        main([])
+    run.assert_called_once_with(host="127.0.0.1", port=8000, debug=False, load_dotenv=False)
+    assert "env=prod " in json.loads(capsys.readouterr().err)["message"]
+
+
+@pytest.mark.parametrize("value", ["", "staging"])
+def test_invalid_process_selector_does_not_default(
+    value: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NSO_SERVER_ENV", value)
+    with patch.object(Flask, "run") as run, pytest.raises(SystemExit):
+        main([])
+    run.assert_not_called()
+
+
 def test_workspace_server_only() -> None:
     directory = Path("apps/server")
     directory.mkdir(parents=True)
     sample = Path(__file__).resolve().parents[1] / ".env.example"
     (directory / ".env").write_bytes(sample.read_bytes())
-    with patch.object(Flask, "run") as run:
-        main([])
-    run.assert_called_once_with(host="127.0.0.1", port=8000, debug=False, load_dotenv=False)
+    assert config.load_config([]).environment == "dev"
     (directory / ".env").rename(".env")
-    with patch.object(Flask, "run") as run, pytest.raises(SystemExit) as exit_info:
-        main([])
-    assert "NSO_SERVER_ENV" in str(exit_info.value)
-    run.assert_not_called()
+    assert config.load_config([]).environment == "prod"
 
 
 @pytest.mark.parametrize("flag", ["-h", "--help", "--unknown"])

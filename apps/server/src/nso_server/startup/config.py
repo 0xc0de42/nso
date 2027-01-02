@@ -50,7 +50,7 @@ def load_config(argv: Optional[Sequence[str]] = None) -> ServerSettings:
         "--env",
         type=Profile,
         choices=list(Profile),
-        help="Select a profile. Required if NSO_SERVER_ENV is unset.",
+        help="Select a profile. Uses NSO_SERVER_ENV, then prod.",
     )
     parser.add_argument(
         "--version", action="version", version=VERSION, help="Show the server version."

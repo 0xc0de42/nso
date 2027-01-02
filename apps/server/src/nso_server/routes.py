@@ -33,9 +33,8 @@ def _body[T: WireModel](model: type[T]) -> Result[T, ErrorCode]:
 def _respond[T: WireModel](result: Result[T, ErrorCode], status: HTTPStatus) -> Response:
     if result.is_err:
         return _error(result.unwrap_err())
-    response = jsonify(result.unwrap().model_dump(mode="json"))
-    response.status_code = status
-    return response
+    # Keep the exact compact encoding used to budget mailbox drains.
+    return Response(result.unwrap().model_dump_json(), status=status, mimetype="application/json")
 
 
 def create_routes(relay: Relay) -> Blueprint:

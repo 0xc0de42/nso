@@ -15,6 +15,7 @@ class RepositoryError(Enum):
     UNKNOWN_DEVICE = auto()
     DEVICE_MISMATCH = auto()
     DUPLICATE_USER = auto()
+    MESSAGE_TOO_LARGE = auto()
     MAILBOX_FULL = auto()
 
 
@@ -43,5 +44,5 @@ class RelayRepository(Protocol):
     def drain_messages(
         self, user_id: UserId
     ) -> Result[tuple[MessageEnvelope, ...], RepositoryError]:
-        """Remove and return the entire mailbox in arrival order."""
+        """Remove the largest FIFO batch that fits the registered response limit."""
         ...
