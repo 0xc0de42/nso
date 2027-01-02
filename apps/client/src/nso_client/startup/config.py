@@ -16,7 +16,7 @@ from nso_logging import (
 from nso_protocol.encryption import EncryptionMode
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
 
-from nso_client.startup.env import Profile, load_environment
+from nso_client.startup.env import IdentityProfile, Profile, load_environment
 
 VERSION: Final = version("nso-client")
 
@@ -45,6 +45,7 @@ class ClientSettings(ProfileSettings):
 
     environment: Profile
     prekey_batch_size: int = Field(gt=0)
+    identity: Optional[IdentityProfile] = Field(repr=False, exclude=True)
 
     @model_validator(mode="after")
     def require_encryption(self) -> Self:
@@ -69,6 +70,7 @@ def load_config(profile: Optional[Profile] = None) -> ClientSettings:
             **settings.model_dump(),
             "environment": selected,
             "prekey_batch_size": environment.prekey_batch_size,
+            "identity": environment.identity,
         }
     )
 

@@ -9,6 +9,8 @@ from pydantic_settings import SettingsError
 from nso_client.chat import COMMANDS, dispatch, report_error
 from nso_client.startup.cli import app as app
 from nso_client.startup.config import VERSION, load_runtime_config
+from nso_client.startup.env import client_directory
+from nso_client.startup.identity import seed_profiles
 from nso_client.startup.messaging import open_messaging
 
 
@@ -44,6 +46,27 @@ def chat(ctx: typer.Context) -> None:
             except KeyboardInterrupt:
                 typer.echo("Interrupted. The relay operation may have completed.", err=True)
                 return
+
+
+@app.command()
+def init_identity(ctx: typer.Context, users: list[str]) -> None:
+    """Create separate local identities for one or more users."""
+    settings = load_runtime_config(profile=ctx.obj).settings
+    try:
+        result = seed_profiles(
+            client_directory() / ".env.profiles",
+            users,
+            settings.environment,
+            settings.prekey_batch_size,
+        )
+    except OSError:
+        typer.echo("Could not create local identity files.", err=True)
+        raise typer.Exit(code=2) from None
+    if result.is_err:
+        typer.echo(result.unwrap_err().value, err=True)
+        raise typer.Exit(code=2)
+    for path in result.unwrap():
+        typer.echo(f"Created {path}/.env")
 
 
 def main() -> None:
