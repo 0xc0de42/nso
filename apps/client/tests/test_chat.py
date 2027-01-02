@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import nso_client.main as main
 import pytest
-from nso_client.messaging import ChatService, MessagingError, ReceivedMessage
+from nso_client.messaging import MessagingError, MessagingService, ReceivedMessage
 from nso_client.relay_api import RelayError, RelayErrorKind
 from nso_client.startup.env import Profile
 from nso_contracts.errors import ErrorCode
@@ -30,7 +30,7 @@ def run_chat(service: Mock, script: str) -> tuple[str, str]:
 
 
 def test_chat_preserves_message_and_displays_drained_batch_safely() -> None:
-    service = create_autospec(ChatService, instance=True)
+    service = create_autospec(MessagingService, instance=True)
     service.register.return_value = Ok(DeviceRegistered(status="registered", device_id=uuid4()))
     service.send.return_value = Ok(MessageQueued(status="queued", message_id=uuid4()))
     service.receive.side_effect = [
@@ -56,7 +56,7 @@ def test_chat_preserves_message_and_displays_drained_batch_safely() -> None:
 
 
 def test_malformed_commands_stay_local_and_do_not_echo_input() -> None:
-    service = create_autospec(ChatService, instance=True)
+    service = create_autospec(MessagingService, instance=True)
     out, errors = run_chat(
         service, "\nregister\nregister a b\nsend bob   \nrecv x\nquit x\nprivate-marker\nquit\n"
     )
@@ -66,7 +66,7 @@ def test_malformed_commands_stay_local_and_do_not_echo_input() -> None:
 
 
 def test_errors_return_to_prompt_without_retry() -> None:
-    service = create_autospec(ChatService, instance=True)
+    service = create_autospec(MessagingService, instance=True)
     service.send.side_effect = [
         Err(MessagingError.NOT_REGISTERED),
         Err(RelayError(RelayErrorKind.REJECTED, False, relay_code=ErrorCode.UNKNOWN_USER)),
@@ -86,7 +86,7 @@ def test_errors_return_to_prompt_without_retry() -> None:
 
 @pytest.mark.parametrize("exception", [EOFError, KeyboardInterrupt])
 def test_prompt_exit_closes_pool(exception: type[BaseException]) -> None:
-    service = create_autospec(ChatService, instance=True)
+    service = create_autospec(MessagingService, instance=True)
     with patch("builtins.input", side_effect=exception):
         run_chat(service, "")
     assert not service.mock_calls

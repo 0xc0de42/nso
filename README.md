@@ -6,7 +6,7 @@ routing information and authenticated ciphertext through the relay.
 
 **Educational exercise.** Use test data. The clients trust the first public
 keys they see. There is no independent identity verification or mailbox
-authorization. Both profiles encrypt every message and log only metadata.
+authorization. The optional plain demo exposes messages to the relay.
 
 [Quick start](#quick-start) · [Design](#process-and-design) · [Limitations](#known-gaps-and-limitations) · [Documentation](#documentation)
 
@@ -26,8 +26,8 @@ uv run --locked --package nso-client nso-client --env prod init-identity alice b
 
 The two profiles under `apps/client/.env.profiles/` contain **unencrypted
 private keys**. Keep them local and out of archives. Each client runs from
-its own profile directory. Both example files select `prod`. The commands
-below select it explicitly so an inherited environment cannot change the demo.
+its own profile directory. Both example files select `dev`. Use `--env prod`
+as shown below for the encrypted demo.
 
 ### Start the relay and clients
 
@@ -86,8 +86,8 @@ directories. Each new registration generates fresh pre-keys.
 I first ran two clients with synthetic messages to check addresses, ordering
 and one-time key consumption in isolation. Once delivery worked, I added
 key agreement and the ratchet, then ran the same conversations through the
-encrypted client. I removed the temporary plaintext path so the development
-profile exercises the same protocol as the demo.
+encrypted client. The local plain demo still lets me test the relay with
+synthetic messages independently of the protocol.
 
 I used five messages in the demo because a single round trip only shows
 that Alice can read Bob's reply. Sending twice in each direction and then
@@ -162,7 +162,7 @@ uv run --locked --all-packages pytest
 | Guide | What it covers |
 | --- | --- |
 | [Architecture and protocol](docs/architecture.md) | Sequence diagram, key lifetimes, X3DH, Double Ratchet and failure handling |
-| [Configuration and logging](docs/configuration.md) | Profiles, identity files, connection limits and log visibility |
+| [Configuration and logging](docs/configuration.md) | Profiles, identity files, connection limits, plain demo and log visibility |
 | [End-to-end tests](docs/testing.md) | Individual scenarios, process isolation, wire checks and development commands |
 | [Future work](docs/future-work.md) | Priorities, tradeoffs and ways to verify improvements |
 | [Relay JSON contracts](packages/contracts/README.md) | Request and response examples, encoding and errors |

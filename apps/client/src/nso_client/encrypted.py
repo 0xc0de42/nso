@@ -3,13 +3,14 @@
 from dataclasses import dataclass, field
 from typing import Optional
 
-from nso_contracts.requests import DEFAULT_RESPONSE_BYTES, RegisterDevice
+from nso_contracts.requests import RegisterDevice
 from nso_contracts.responses import DeviceRegistered, MessageQueued
 from nso_contracts.shared import UserId, is_valid_user_id
 from nso_logging import MessageLogger
 from nso_protocol.encrypted.device import Address, DeviceKeys
 from nso_protocol.encrypted.session import Session, initiate, open_envelope, seal
 from nso_protocol.encryption import EncryptionError
+from nso_protocol.keys import BundleGenerationError
 from option import Err, Ok, Result
 
 from nso_client.messaging import MessagingError, ReceivedMessage
@@ -22,14 +23,15 @@ class EncryptedMessagingService:
     _user: UserId
     _keys: DeviceKeys
     _events: MessageLogger
-    _max_response_bytes: int = DEFAULT_RESPONSE_BYTES
     _local: Optional[Address] = field(default=None, init=False)
     # One device per user. Each session also pins the remote UUID and public keys.
     _sessions: dict[UserId, Session] = field(default_factory=dict, init=False)
     _blocked: set[UserId] = field(default_factory=set, init=False)
     _stopped: bool = field(default=False, init=False)
 
-    def register(self, user_id: UserId) -> Result[DeviceRegistered, MessagingError | RelayError]:
+    def register(
+        self, user_id: UserId
+    ) -> Result[DeviceRegistered, MessagingError | BundleGenerationError | RelayError]:
         if self._stopped:
             return Err(MessagingError.RESTART_REQUIRED)
         if self._local is not None:
@@ -37,9 +39,7 @@ class EncryptedMessagingService:
         if user_id != self._user:
             return Err(MessagingError.WRONG_IDENTITY)
         public = self._keys.public_bundle()
-        request = RegisterDevice(
-            user_id=user_id, max_response_bytes=self._max_response_bytes, **public.model_dump()
-        )
+        request = RegisterDevice(user_id=user_id, **public.model_dump())
         response = self._relay.register_device(request)
         if response.is_err:
             error = response.unwrap_err()
@@ -80,7 +80,7 @@ class EncryptedMessagingService:
             return Err(response.unwrap_err())
         self._sessions[peer] = prepared.session
         self._blocked.remove(peer)
-        self._events.sent(prepared.envelope.message_id, len(payload))
+        self._events.sent(prepared.envelope.message_id, payload)
         return Ok(response.unwrap())
 
     def receive(
@@ -118,5 +118,5 @@ class EncryptedMessagingService:
 
         self._sessions, self._keys = candidates, keys
         for message in batch:
-            self._events.received(message.message_id, len(message.payload))
+            self._events.received(message.message_id, message.payload)
         return Ok(tuple(batch))

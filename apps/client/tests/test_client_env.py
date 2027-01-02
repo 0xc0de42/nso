@@ -16,7 +16,7 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_client_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
     Path(".env").write_text("NSO_CLIENT_ENV=dev")
-    assert config.load_config().environment is Profile.DEV
+    assert config.load_config().encryption_mode is EncryptionMode.PLAIN
     monkeypatch.setenv("NSO_CLIENT_ENV", "prod")
     monkeypatch.setenv("NSO_CLIENT_TIMEOUT_SECONDS", "500")
     settings = config.load_config()
@@ -60,7 +60,7 @@ def test_explicit_profile_has_highest_priority(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setenv("NSO_CLIENT_ENV", "prod")
     settings = config.load_config(profile=Profile.DEV)
     assert settings.environment == "dev"
-    assert settings.encryption_mode is EncryptionMode.ENCRYPTED
+    assert settings.encryption_mode is EncryptionMode.PLAIN
 
 
 def test_no_client_settings_have_field_defaults() -> None:
@@ -135,21 +135,3 @@ def test_batch_in_toml_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(config, "PROFILE_DIR", tmp_path)
     with pytest.raises(ValidationError):
         config.load_config()
-
-
-def test_example_selects_encrypted_prod(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("NSO_CLIENT_PREKEY_BATCH_SIZE")
-    example = Path(__file__).resolve().parents[1] / ".env.example"
-    Path(".env").write_bytes(example.read_bytes())
-    settings = config.load_config()
-    assert settings.environment is Profile.PROD
-    assert settings.encryption_mode is EncryptionMode.ENCRYPTED
-    assert settings.prekey_batch_size == 1000
-
-
-def test_dev_rejects_plain_chat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    profile = (config.PROFILE_DIR / "dev.toml").read_text().replace("ENCRYPTED", "PLAIN")
-    (tmp_path / "dev.toml").write_text(profile)
-    monkeypatch.setattr(config, "PROFILE_DIR", tmp_path)
-    with pytest.raises(ValidationError):
-        config.load_config(profile=Profile.DEV)

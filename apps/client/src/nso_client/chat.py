@@ -1,8 +1,9 @@
-"""Interactive commands for encrypted conversations."""
+"""Interactive commands for local and encrypted conversations."""
 
 import typer
 from nso_contracts.errors import ErrorResponse
 from nso_protocol.encryption import EncryptionError
+from nso_protocol.keys import BundleGenerationError
 
 from nso_client.messaging import ChatService, MessagingError
 from nso_client.relay_api import RelayError
@@ -11,7 +12,7 @@ COMMANDS = "register <user> | send <peer> <text> | recv | quit"
 
 
 def report_error(
-    error: MessagingError | RelayError | EncryptionError,
+    error: MessagingError | RelayError | EncryptionError | BundleGenerationError,
 ) -> None:
     """Show only public diagnostics. Never repeat a failed relay operation."""
     if isinstance(error, RelayError):
@@ -30,11 +31,16 @@ def report_error(
             MessagingError.ALREADY_REGISTERED: "Already registered in this client.",
             MessagingError.INVALID_USER: "Use letters A-Z, a-z, digits, underscores or hyphens.",
             MessagingError.EMPTY_MESSAGE: "Enter a message.",
+            MessagingError.LOCAL_RELAY_REQUIRED: "Plain chat requires a local relay.",
         }[error]
+    elif isinstance(error, BundleGenerationError):
+        message = "Could not generate a public key bundle."
     elif error is EncryptionError.INVALID_IDENTITY:
         message = "Invalid or missing identity. Run init-identity and use its profile directory."
     elif error is EncryptionError.AUTHENTICATION_FAILED:
         message = "Authentication failed. No content released."
+    elif error is EncryptionError.UNAVAILABLE:
+        message = "Encrypted chat is unavailable. Use dev only for synthetic local tests."
     else:
         message = "Message processing failed."
     typer.echo(message, err=True)

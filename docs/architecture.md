@@ -108,7 +108,7 @@ clients together to start fresh.
 
 | HTTP operation | Repository behavior |
 | --- | --- |
-| `POST /v1/devices` | [RegisterDevice](../packages/contracts/src/nso_contracts/requests.py) carries the public identity and signing keys, a signed pre-key, its signature a batch of one-time public keys and the client's response limit. Registration assigns one device UUID per user. A duplicate leaves the original mailbox intact. |
+| `POST /v1/devices` | [RegisterDevice](../packages/contracts/src/nso_contracts/requests.py) carries the public identity and signing keys, a signed pre-key, its signature, a batch of one-time public keys and the client's response limit. Registration assigns one device UUID per user. A duplicate leaves the original mailbox intact. |
 | `POST /v1/bundles/<user_id>/claim` | Return the reusable public fields and consume one key. Because a claim changes state, it uses POST. Exhaustion leaves the directory entry available. |
 | `POST /v1/messages` | Check the sender, recipient and destination device. Append the [envelope](../packages/contracts/src/nso_contracts/shared.py) to the recipient's mailbox and echo the sender's message UUID. The receipt confirms queueing only. |
 | `POST /v1/messages/<user_id>/drain` | Atomically remove the largest FIFO batch that fits the recipient's response limit. Each manual receive takes one batch. |

@@ -63,6 +63,7 @@ def _parse[T: WireModel](response: HttpResponse, model: type[T]) -> Result[T, Re
 class RelayApi:
     http: HttpClient = field(repr=False)
     server_url: AnyHttpUrl = field(repr=False)
+    max_response_bytes: Optional[int] = None
 
     def _post[T: WireModel](
         self, path: str, status: HTTPStatus, model: type[T], body: Optional[WireModel] = None
@@ -102,6 +103,11 @@ class RelayApi:
         return Err(_invalid(response.status_code))
 
     def register_device(self, registration: RegisterDevice) -> Result[DeviceRegistered, RelayError]:
+        # Advertise the same validated budget the HTTP adapter enforces in either mode.
+        if self.max_response_bytes is not None:
+            registration = registration.model_copy(
+                update={"max_response_bytes": self.max_response_bytes}
+            )
         return self._post("devices", HTTPStatus.CREATED, DeviceRegistered, registration)
 
     def claim_bundle(self, user_id: UserId) -> Result[BundleResponse, RelayError]:
@@ -135,4 +141,4 @@ def open_relay_api(settings: ClientSettings) -> Iterator[RelayApi]:
     """Own one connection pool for the lifetime of a client run."""
     policy = HttpPolicy(settings.timeout_seconds, settings.max_response_bytes)
     with HttpxClient(policy) as http:
-        yield RelayApi(http, settings.server_url)
+        yield RelayApi(http, settings.server_url, policy.max_response_bytes)

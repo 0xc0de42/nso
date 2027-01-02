@@ -1,18 +1,20 @@
 import json
 import logging
+from base64 import b64decode
 from uuid import UUID
 
 import pytest
 from nso_logging import MessageLogger, configure_logger
 
 
-def test_message_content_policy(capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("include_content", [True, False])
+def test_message_content_policy(include_content: bool, capsys: pytest.CaptureFixture[str]) -> None:
     logger = logging.Logger("test.messages")
     configure_logger(logger, "DEBUG")
-    messages = MessageLogger(logger=logger)
+    messages = MessageLogger(logger=logger, include_content=include_content)
     payload = b"full message\nwith binary \xff and escape \x1b"
-    messages.sent(UUID(int=1), len(payload))
-    messages.received(UUID(int=2), len(payload))
+    messages.sent(UUID(int=1), payload)
+    messages.received(UUID(int=2), payload)
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 2
     for line, direction in zip(lines, ["sent", "received"], strict=True):
@@ -22,8 +24,11 @@ def test_message_content_policy(capsys: pytest.CaptureFixture[str]) -> None:
         assert event["byte_count"] == len(payload)
         assert event["level"] == "INFO"
         assert event["timestamp"].endswith("+00:00")
-        assert "content_base64" not in event
-        assert "content" not in event
+        if include_content:
+            assert b64decode(event["content_base64"]) == payload
+        else:
+            assert "content_base64" not in event
+            assert "full message" not in line
 
 
 def test_metadata_policy_never_passes_content_to_log_record() -> None:
@@ -35,10 +40,10 @@ def test_metadata_policy_never_passes_content_to_log_record() -> None:
 
     logger = logging.Logger("test.capture", logging.DEBUG)
     logger.addHandler(Capture())
-    messages = MessageLogger(logger=logger)
-    messages.sent(UUID(int=1), 42)
+    messages = MessageLogger(logger=logger, include_content=False)
+    messages.sent(UUID(int=1), b"private-content-marker")
     assert len(records) == 1
-    assert not hasattr(records[0].msg, "content")
+    assert "private-content-marker" not in repr(vars(records[0]))
     assert "content_base64" not in repr(vars(records[0]))
 
 

@@ -48,6 +48,12 @@ class ClientSettings(ProfileSettings):
     prekey_batch_size: int = Field(gt=0)
     identity: Optional[IdentityProfile] = Field(repr=False, exclude=True)
 
+    @model_validator(mode="after")
+    def require_encryption(self) -> Self:
+        if self.environment == Profile.PROD and self.encryption_mode != EncryptionMode.ENCRYPTED:
+            raise ValueError("prod requires encryption_mode=ENCRYPTED")
+        return self
+
 
 _PACKAGE = Path(__file__).resolve().parents[1]
 PROFILE_DIR = _PACKAGE.parent.parent if _PACKAGE.parent.name == "src" else _PACKAGE
@@ -91,5 +97,7 @@ def load_runtime_config(profile: Optional[Profile] = None) -> RuntimeConfig:
     settings = load_config(profile)
     logger = configure_logger(_LOGGER, settings.log_level)
     silence_http_diagnostics()
-    messages = MessageLogger(logger)
+    messages = MessageLogger(
+        logger=logger, include_content=settings.encryption_mode == EncryptionMode.PLAIN
+    )
     return RuntimeConfig(settings=settings, logger=logger, messages=messages)

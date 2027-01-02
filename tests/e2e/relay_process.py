@@ -45,7 +45,7 @@ def inspect_payload() -> str:
         return "unexpected"
     payload = b64decode(envelope["payload"], validate=True)
     if marker in request.get_data() or marker in payload:
-        return "unexpected"
+        return "plain"
     packet = json.loads(payload)
     if set(packet) != {"header", "ciphertext", "tag"}:
         return "unexpected"

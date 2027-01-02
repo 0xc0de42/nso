@@ -1,7 +1,8 @@
-"""Shared application logging and metadata-only message events."""
+"""Shared application logging and explicit client message-content policy."""
 
 import json
 import logging
+from base64 import b64encode
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -15,6 +16,7 @@ class _MessageEvent:
     direction: Literal["sent", "received"]
     message_id: UUID
     byte_count: int
+    content: Optional[bytes] = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +72,9 @@ class JsonFormatter(logging.Formatter):
                 message_id=str(message.message_id),
                 byte_count=message.byte_count,
             )
+            if message.content is not None:
+                event["content"] = message.content.decode("utf-8", errors="backslashreplace")
+                event["content_base64"] = b64encode(message.content).decode("ascii")
         elif isinstance(record.msg, RequestEvent):
             event.update(
                 event="http_request", endpoint=record.msg.endpoint, status=record.msg.status
@@ -107,15 +112,33 @@ def configure_logger(logger: logging.Logger, level: str) -> logging.Logger:
 
 @dataclass(frozen=True, slots=True)
 class MessageLogger:
-    """The client supplies byte counts so message contents never enter logging."""
+    """Client-only message events. Content is permitted only for plain debugging.
+
+    The caller supplies this policy from validated encryption settings. Use the
+    active runtime's instance, as the policy belongs to that runtime selection.
+    Metadata mode discards content before creating a LogRecord, at every level.
+    """
 
     logger: ApplicationLogger = field(repr=False, compare=False)
+    include_content: bool
 
-    def sent(self, message_id: UUID, byte_count: int) -> None:
-        self.logger.info(_MessageEvent("sent", message_id, byte_count))
+    def sent(self, message_id: UUID, payload: bytes) -> None:
+        self._log("sent", message_id, payload)
 
-    def received(self, message_id: UUID, byte_count: int) -> None:
-        self.logger.info(_MessageEvent("received", message_id, byte_count))
+    def received(self, message_id: UUID, payload: bytes) -> None:
+        self._log("received", message_id, payload)
+
+    def _log(
+        self, direction: Literal["sent", "received"], message_id: UUID, payload: bytes
+    ) -> None:
+        self.logger.info(
+            _MessageEvent(
+                direction=direction,
+                message_id=message_id,
+                byte_count=len(payload),
+                content=payload if self.include_content else None,
+            )
+        )
 
 
 class _FrameworkHandler(logging.Handler):

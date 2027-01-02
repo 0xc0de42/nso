@@ -5,8 +5,8 @@
 ## Selecting a profile
 
 Both applications check `--env` first, then the process environment, then
-the local `.env`. Empty or invalid selectors fail validation. Both example
-files select `prod`. Either profile requires encrypted chat.
+the local `.env`. Empty or invalid selectors fail validation. The examples
+in the quick start select `prod` explicitly because both example files select `dev`.
 
 | Application | Selector | File when launched from the repository root | If omitted |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ same installed executable. Process variables still take precedence.
 | Profile | Client settings | Server settings | Log level |
 | --- | --- | --- | --- |
 | `prod` | [ENCRYPTED](../apps/client/prod.toml), required | [prod.toml](../apps/server/prod.toml) | INFO |
-| `dev` | [ENCRYPTED](../apps/client/dev.toml), required | [dev.toml](../apps/server/dev.toml) | DEBUG |
+| `dev` | [PLAIN](../apps/client/dev.toml), synthetic local tests only | [dev.toml](../apps/server/dev.toml) | DEBUG |
 
 The TOML files supply the connection settings, limits, logging level and
 client encryption mode. The CLI selects a profile as a whole. A missing or
@@ -30,7 +30,7 @@ invalid file stops startup. Both applications support `-h`, `--help` and
 ## Client identities
 
 Set `NSO_CLIENT_PREKEY_BATCH_SIZE` to a positive integer in the process
-environment or client `.env`. Both profiles require it. The [example](../apps/client/.env.example)
+environment or client `.env`. Both modes require it. The [example](../apps/client/.env.example)
 uses `1000`. There is no code default.
 
 From the repository root, create any additional users in one command.
@@ -93,12 +93,29 @@ Each `recv` removes one FIFO batch. The relay counts the encoded envelopes,
 commas and outer JSON object. If the next envelope would exceed the budget,
 it stays queued for the next `recv`. An envelope too large to fit on its own
 is rejected at enqueue with HTTP 413 (`message_too_large`). As with a full
-mailbox, the sender stops that conversation after the failed enqueue.
+mailbox, the encrypted sender stops that conversation after the failed enqueue.
 
 An interrupted response can still lose a batch. The client reports an
 uncertain outcome for oversized or malformed replies and timeouts. Only a
 validated rejection with matching HTTP status supplies a public error code.
 The client never automatically repeats a request.
+
+## Local plain conversation
+
+Start a fresh server with `uv run --locked --package nso-server nso-server --env dev`.
+In each of two other terminals run the following from the repository root
+and use the same commands in the [conversation table](../README.md#exchange-messages).
+
+```sh
+uv run --locked --package nso-client nso-client --env dev chat
+```
+
+Only use synthetic messages. The [plain service](../apps/client/src/nso_client/messaging.py)
+uses placeholder public fields, caches a peer UUID after its first claim and
+passes message bytes through unchanged. Bob makes his own claim to reply.
+Plain clients log contents and accept only a local relay host (`127.0.0.1`,
+`[::1]` or `localhost`). No identity files are required. Keep the plain and
+encrypted demos on separate fresh relays.
 
 ## Logging
 
@@ -130,8 +147,16 @@ unexpected failures may require a debugger. External WSGI servers manage
 their own access logs. Client runtime setup silences HTTPX and HTTP Core
 diagnostics even when the application runs at DEBUG.
 
-The client passes only a message UUID and byte count to
-`runtime.messages.sent` and `runtime.messages.received`. The logger records
-those fields and direction at INFO. No message contents enter the logger,
-even at DEBUG. The prompt displays authenticated text to the recipient.
-The relay also logs metadata only.
+Client code uses `runtime.messages.sent(message_id, payload)` and
+`runtime.messages.received(message_id, payload)` for message events. In `PLAIN`
+mode these include full readable content plus lossless base64 for binary data.
+In `ENCRYPTED` mode they contain only direction, message ID and byte count,
+even at DEBUG level. Content is excluded before a log record is created.
+Use the active runtime's message logger after configuration changes. Both modes
+use the configured log level. Message events are emitted at INFO.
+
+The relay shares logging infrastructure but has no plaintext logging mode.
+Never pass keys, credentials, session secrets or message bodies to ordinary
+logger calls. Plain content logging is for synthetic debugging fixtures.
+The prompt displays received text to the user. The messaging service
+logs successful sends and complete received batches through the client message logger.

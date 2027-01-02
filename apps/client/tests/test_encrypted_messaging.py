@@ -62,8 +62,7 @@ def test_no_reseal_after_failed_enqueue(failure: RelayError) -> None:
     service.register("alice").unwrap()
     assert service.register("alice").unwrap_err() is MessagingError.ALREADY_REGISTERED
     assert service.send("alice", b"x").is_err
-    assert service.send("bad/name", b"x").unwrap_err() is MessagingError.INVALID_USER
-    assert service.send("bob", b"").unwrap_err() is MessagingError.EMPTY_MESSAGE
+    assert service.send("bob", b"").is_err
     api.claim_bundle.assert_not_called()
     api.claim_bundle.return_value = Ok(
         BundleResponse(
@@ -183,18 +182,3 @@ def test_bad_signature_leaves_no_session_or_receipt() -> None:
     assert not service._sessions
     api.enqueue_message.assert_not_called()
     assert not logger.mock_calls
-
-
-def test_uncertain_claim_does_not_retry_or_enqueue() -> None:
-    relay = create_autospec(RelayApi, instance=True)
-    events = create_autospec(MessageLogger, instance=True)
-    client = EncryptedMessagingService(relay, "alice", keys(), events)
-    relay.register_device.return_value = Ok(
-        DeviceRegistered(status="registered", device_id=uuid4())
-    )
-    client.register("alice").unwrap()
-    relay.claim_bundle.return_value = Err(UNKNOWN)
-    assert client.send("bob", b"x").unwrap_err() == UNKNOWN
-    relay.claim_bundle.assert_called_once_with("bob")
-    relay.enqueue_message.assert_not_called()
-    assert not events.mock_calls

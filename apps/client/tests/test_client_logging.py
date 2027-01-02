@@ -67,28 +67,36 @@ def test_runtime_selects_message_logging_policy(
     profile: Profile, capsys: pytest.CaptureFixture[str]
 ) -> None:
     import json
+    from base64 import b64decode
     from uuid import UUID
 
     runtime = config.load_runtime_config(profile)
-    runtime.messages.sent(UUID(int=1), 16)
+    runtime.messages.sent(UUID(int=1), b"complete message")
     event = json.loads(capsys.readouterr().err)
-    assert "content_base64" not in event
-    assert "content" not in event
+    if profile == Profile.DEV:
+        assert b64decode(event["content_base64"]) == b"complete message"
+    else:
+        assert "content_base64" not in event
     assert runtime.messages.logger is runtime.logger
 
 
-def test_encrypted_dev_profile_never_logs_content(capsys: pytest.CaptureFixture[str]) -> None:
+def test_encrypted_dev_profile_never_logs_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     import json
     from uuid import UUID
 
+    profile = (config.PROFILE_DIR / "dev.toml").read_text().replace("PLAIN", "ENCRYPTED")
+    (tmp_path / "dev.toml").write_text(profile)
+    monkeypatch.setattr(config, "PROFILE_DIR", tmp_path)
     runtime = config.load_runtime_config(Profile.DEV)
     assert isinstance(runtime.logger, logging.Logger)
     assert runtime.logger.level == logging.DEBUG
-    runtime.messages.received(UUID(int=1), 22)
+    runtime.messages.received(UUID(int=1), b"private-content-marker")
     output = capsys.readouterr().err
     assert "content" not in json.loads(output)
     assert "content_base64" not in json.loads(output)
-    assert json.loads(output)["byte_count"] == 22
+    assert "private-content-marker" not in output
 
 
 def test_invalid_batch_does_not_initialize_logger(monkeypatch: pytest.MonkeyPatch) -> None:
