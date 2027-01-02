@@ -114,6 +114,11 @@ Use the same separation of responsibilities for the client and server.
   and JSON-decoding exceptions solely to return typed `Err` values. It must
   not log or exit. Keep each protected operation small and allow unexpected
   programming errors to propagate.
+- The nso-protocol input adapter may catch documented cryptography errors
+  only at a single external key decoding, DH agreement, signature verification,
+  authentication or authenticated unpadding operation. Convert failures to
+  typed Err values without logging, exiting or exposing input. Never wrap a
+  whole session transition or catch unexpected programming errors.
 - In other modules, represent expected failures with `Result[T, E]`. Return
   `Ok(value)` on success or `Err(error)` with a concrete error type on failure.
   Propagate errors until the caller can handle them.

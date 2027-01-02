@@ -13,6 +13,7 @@ class EncryptionMode(StrEnum):
 
 class EncryptionError(StrEnum):
     UNAVAILABLE = "unavailable"
+    INVALID_IDENTITY = "invalid_identity"
     INVALID_STATE = "invalid_state"
     AUTHENTICATION_FAILED = "authentication_failed"
 
