@@ -210,3 +210,31 @@ def test_rejection_of_simultaneous_initiation_and_wrong_session() -> None:
     unrelated = initiate(a, alice, bundle).unwrap()
     assert open_envelope(a, alice, unrelated, reply.envelope).is_err
     assert open_envelope(a, alice, first.session, reply.envelope).is_ok
+
+
+def test_protocol_does_not_catch_unexpected_exceptions(monkeypatch: pytest.MonkeyPatch) -> None:
+
+    def unexpected(public: bytes) -> None:
+        raise RuntimeError("unexpected")
+
+    a, b = device(), device()
+    monkeypatch.setattr(Ed25519PublicKey, "from_public_bytes", unexpected)
+    with pytest.raises(RuntimeError, match="unexpected"):
+        initiate(a, a.address("alice", uuid4()), claim(b))
+
+
+def test_unverified_new_ratchet_key_cannot_replace_a_working_session() -> None:
+    a, b = device(), device()
+    bundle = claim(b)
+    alice, bob = a.address("alice", uuid4()), b.address("bob", bundle.device_id)
+    first = seal(initiate(a, alice, bundle).unwrap(), b"a")
+    accepted = open_envelope(b, bob, None, first.envelope).unwrap()
+    response = seal(accepted.session, b"b")
+    packet = Packet.model_validate_json(response.envelope.payload)
+    for change in ({"dh": bundle.identity_key}, {"sender_device_id": uuid4()}, {"previous": 2}):
+        header = packet.header.model_copy(update=change)
+        wrong = packet.model_copy(update={"header": header}).model_dump_json().encode()
+        forged = response.envelope.model_copy(update={"payload": wrong})
+        assert open_envelope(a, alice, first.session, forged).is_err
+    assert first.session.ratchet.receiving is None
+    assert open_envelope(a, alice, first.session, response.envelope).unwrap().plaintext == b"b"
