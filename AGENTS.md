@@ -76,7 +76,7 @@ Use the same separation of responsibilities for the client and server.
 - Expose `--env`, `--version` and `--help` (`-h`). Help and version flags must
   work without loading the environment. Keep per-setting overrides out of the CLI.
 - `env.py` resolves the selector from `--env`, then the application's process
-  variable, then its own `.env` file. Only the client selector defaults to
+  variable, then its own `.env` file. Both selectors default to
   `prod` when omitted. Reject empty or invalid selectors. Require a positive
   integer pre-key batch size with no code default. The process environment
   takes precedence over `.env`; the example file sets it to `1000`. Add deployment secret
