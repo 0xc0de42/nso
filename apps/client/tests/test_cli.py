@@ -21,7 +21,7 @@ def run_client(
 
 
 @pytest.mark.parametrize("flag", ["-h", "--help"])
-@pytest.mark.parametrize("args", [[], ["version"], ["chat"]])
+@pytest.mark.parametrize("args", [[], ["version"], ["chat"], ["init-identity"]])
 def test_help_without_config(tmp_path: Path, flag: str, args: list[str]) -> None:
     result = run_client(tmp_path, *args, flag)
     assert result.returncode == 0
@@ -132,3 +132,65 @@ def test_chat_requires_configuration(tmp_path: Path) -> None:
     result = run_client(tmp_path, "--env", "dev", "chat")
     assert result.returncode == 2
     assert "prekey_batch_size" in result.stderr
+
+
+def test_seed_five_independent_profiles(tmp_path: Path) -> None:
+    users = ("alice", "bob", "carol", "dave", "eve")
+    client = tmp_path / "apps/client"
+    client.mkdir(parents=True)
+    initial = "NSO_CLIENT_ENV=dev\nNSO_CLIENT_PREKEY_BATCH_SIZE=17\n"
+    (client / ".env").write_text(initial)
+    result = run_client(tmp_path, "--env", "prod", "init-identity", *users)
+    assert result.returncode == 0, result.stderr
+    assert "PRIVATE KEY" not in result.stdout + result.stderr
+    assert (client / ".env").read_text() == initial
+    root = client / ".env.profiles"
+    assert root.stat().st_mode & 0o777 == 0o700
+    keys = set()
+    for user in users:
+        directory = root / user
+        assert directory.stat().st_mode & 0o777 == 0o700
+        assert {p.name for p in directory.iterdir()} == {".env", "identity.key", "signing.key"}
+        for path in directory.iterdir():
+            assert path.stat().st_mode & 0o777 == 0o600
+        data = (directory / ".env").read_text()
+        assert "PRIVATE KEY" not in data
+        assert f"NSO_CLIENT_IDENTITY__USER_ID={user}\n" in data
+        assert "NSO_CLIENT_ENV=prod\n" in data
+        assert "NSO_CLIENT_PREKEY_BATCH_SIZE=17\n" in data
+        for key in directory.glob("*.key"):
+            keys.add(key.read_bytes())
+    assert len(keys) == 10
+    assert run_client(root / "alice", "version").returncode == 0
+    (root / "alice/identity.key").unlink()
+    assert run_client(root / "alice", "version").returncode == 2
+
+
+@pytest.mark.parametrize("users", [("bob", "../escape"), ("bob", "bob"), ("",), ()])
+def test_seed_rejects_bad_names_before_writing(tmp_path: Path, users: tuple[str, ...]) -> None:
+    result = run_client(tmp_path, "init-identity", *users, batch_size="3")
+    assert result.returncode == 2
+    assert not list(tmp_path.iterdir())
+
+
+def test_seed_preserves_partial_or_existing_identities(tmp_path: Path) -> None:
+    root = tmp_path / ".env.profiles"
+    root.mkdir(mode=0o700)
+    alice = root / "alice"
+    alice.mkdir()
+    (alice / "identity.key").write_bytes(b"private-marker")
+    result = run_client(tmp_path, "init-identity", "bob", "alice", batch_size="4")
+    assert result.returncode == 2
+    assert "private-marker" not in result.stderr + result.stdout
+    assert (alice / "identity.key").read_bytes() == b"private-marker"
+    assert not (root / "bob").exists()
+    assert not (alice / ".env").exists()
+
+
+def test_seed_rejects_symlink_root(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    target.mkdir(mode=0o700)
+    (tmp_path / ".env.profiles").symlink_to(target)
+    result = run_client(tmp_path, "init-identity", "alice", batch_size="4")
+    assert result.returncode == 2
+    assert not list(target.iterdir())

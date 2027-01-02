@@ -34,6 +34,7 @@ def runtime(
         max_response_bytes=4096,
         log_level="DEBUG",
         prekey_batch_size=2,
+        identity=None,
     )
     return RuntimeConfig(settings, logger, MessageLogger(logger, mode == EncryptionMode.PLAIN))
 
